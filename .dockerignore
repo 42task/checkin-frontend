@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+dist
+.local
+coverage
+.env
+.env.*
+*.log
+__pycache__
+*.pyc
+docs

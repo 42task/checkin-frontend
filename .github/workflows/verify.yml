@@ -1,0 +1,31 @@
+name: Verify standalone frontend
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build -- --base=/
+      - name: Build production image locally
+        run: docker build -t 42task-checkin-frontend:verification .
+      - name: Build local proxy test runner
+        run: docker build -f docker/tests/Dockerfile -t 42task-checkin-frontend-proxy-tests:verification .
+      - name: Test actual Nginx with external networking disabled
+        run: >-
+          docker run --rm --network none
+          --mount "type=bind,source=${{ github.workspace }},target=/workspace,readonly"
+          42task-checkin-frontend-proxy-tests:verification
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkin-frontend-dist
+          path: dist

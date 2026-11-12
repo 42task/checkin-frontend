@@ -1,0 +1,447 @@
+{
+  "sourceRepository": "https://github.com/gdgeek/game",
+  "sourceCommit": "74cae4cdb0a5807dd32b97dd90d56ceff3f5c52b",
+  "sourceSubtree": "frontend",
+  "destinationRepository": "https://github.com/42task/checkin-frontend",
+  "frontendHistoryImported": true,
+  "frontendHistoryCommitCount": 17,
+  "subtreeSplitCommit": "3ac6c12688864f8429b025d3d0389d227235bebe",
+  "historyPreservedInSource": true,
+  "sourceHistoryCommits": [
+    {
+      "commit": "ce8ed651b4a595be513ee140f8d28ea936249e18",
+      "authoredAt": "2026-10-11T16:09:11+08:00",
+      "subject": "Add Vue device console with isolated production backend proxies"
+    },
+    {
+      "commit": "2b679bfeb719c96004fd9f4db945dd7df54944cc",
+      "authoredAt": "2026-10-11T22:01:50+08:00",
+      "subject": "Add WeChat QR sign-in scoped to associated devices"
+    },
+    {
+      "commit": "c5da6694bd0afbc1c933429567c7099beb5604c1",
+      "authoredAt": "2026-10-12T01:12:39+08:00",
+      "subject": "Unify business API gateway under api prefix"
+    },
+    {
+      "commit": "b34175cb3203931dbed5b4be6840d49219ac5c82",
+      "authoredAt": "2026-10-14T23:43:57+08:00",
+      "subject": "Route scene requests to configurable local Y1 service"
+    },
+    {
+      "commit": "28969074ee4d9cb3084dc9390342ac0835075e6f",
+      "authoredAt": "2026-10-16T22:10:04+08:00",
+      "subject": "Use automatic backend proxy and shared JWT admin authentication"
+    },
+    {
+      "commit": "6ce4f41af62395740c5894769466234af0c26d68",
+      "authoredAt": "2026-10-22T21:45:59+08:00",
+      "subject": "Extend device configuration with names and welcome content"
+    },
+    {
+      "commit": "18b7589fff2c6a10de7b5f6e6b13f32d33a1ae03",
+      "authoredAt": "2026-10-23T00:51:00+08:00",
+      "subject": "Use ASCII tilde password and one-minute login throttle"
+    },
+    {
+      "commit": "95aba57c241194fd0fd550623a45f6ddff2b2d78",
+      "authoredAt": "2026-10-23T01:08:03+08:00",
+      "subject": "Publish frontend branch images and latest through CI"
+    },
+    {
+      "commit": "2b8b900ddfe8ebd133cd954383bae83f47481f66",
+      "authoredAt": "2026-10-23T01:46:24+08:00",
+      "subject": "Allow administrators to delete devices after confirmation"
+    },
+    {
+      "commit": "4bd6ad7bc62c26a8717f72d4a9fa372bfe880519",
+      "authoredAt": "2026-10-23T01:50:02+08:00",
+      "subject": "Add temporary signed COS image previews to device configuration"
+    },
+    {
+      "commit": "d8743654def109097966727349bd4513c6eabb90",
+      "authoredAt": "2026-10-23T01:51:18+08:00",
+      "subject": "Merge current develop device deletion into COS preview release"
+    },
+    {
+      "commit": "aa316f21da84fcca35d74c629a6024bd520f65a1",
+      "authoredAt": "2026-10-23T01:53:21+08:00",
+      "subject": "Display stored device versions in management console"
+    },
+    {
+      "commit": "412ce84b7a6c3f33d0917e5be35435f04db842e1",
+      "authoredAt": "2026-10-23T01:56:08+08:00",
+      "subject": "Merge concurrent device version display into COS preview release"
+    },
+    {
+      "commit": "bdbfc56f4ddd46bccbbf78a28ca27229a62b8013",
+      "authoredAt": "2026-10-23T14:25:38+08:00",
+      "subject": "Add device list sorting by version, name and update time"
+    },
+    {
+      "commit": "1ac3f7c33e762ee6b65fc26b52c004cdf8cba977",
+      "authoredAt": "2026-10-23T17:20:31+08:00",
+      "subject": "Show device creation time and full-year timestamps"
+    },
+    {
+      "commit": "dd95779d23545030726fbe2be9e9d0bab92f81c3",
+      "authoredAt": "2026-10-23T20:59:06+08:00",
+      "subject": "Add device column sorting and newest-first default"
+    },
+    {
+      "commit": "bd3135db7f0253cf99f315dca570719c6e099048",
+      "authoredAt": "2026-10-24T20:53:34+08:00",
+      "subject": "Move check-in service domain to c.4mr.cn"
+    }
+  ],
+  "files": [
+    {
+      "sourcePath": "frontend/.env.example",
+      "targetPath": ".env.example",
+      "sourceSha256": "fecd5a3eb3156e3699e7ad188ce0e11c890218789badef47c19fb6b554c0d593",
+      "sourceGitBlob": "5cdf8dd2e4b09021aab6059bfa19dfca58bf7f8b"
+    },
+    {
+      "sourcePath": "frontend/README.md",
+      "targetPath": "README.md",
+      "sourceSha256": "025551c8760a4bca24a550a53b10c4ea35537b54905040e7ea87065d3fba7596",
+      "sourceGitBlob": "936dccf3ff7ef02b682fe3efb9aa67e1dcb9bdba"
+    },
+    {
+      "sourcePath": "frontend/dev/automatic-proxy.test.ts",
+      "targetPath": "dev/automatic-proxy.test.ts",
+      "sourceSha256": "a105e816a5d8e8580b470822dbfbb5ca5ac837ed3518eb48ac781b0d5b0b5d9b",
+      "sourceGitBlob": "f4c900d518b9bedbe30a25c87203a7de59c69ba3"
+    },
+    {
+      "sourcePath": "frontend/dev/automatic-proxy.ts",
+      "targetPath": "dev/automatic-proxy.ts",
+      "sourceSha256": "d7ba2dcff22b4624f4d6391eb1e8e8480cae82f90b0cbf088164597c94ea3d02",
+      "sourceGitBlob": "5a14172e8ebf629c8bdd8ab6bf1b2b34f31e6a91"
+    },
+    {
+      "sourcePath": "frontend/dev/backends.test.ts",
+      "targetPath": "dev/backends.test.ts",
+      "sourceSha256": "a3f362a501e828e90c719b43f4a01b6ad683cc291528e4c8123b1ff5fe20f1d7",
+      "sourceGitBlob": "e036493ad043e1deb640827acd447798da253896"
+    },
+    {
+      "sourcePath": "frontend/dev/backends.ts",
+      "targetPath": "dev/backends.ts",
+      "sourceSha256": "fcd6cfc6b75f9eea98b19481a2303db7d0f15f7f3656986057c99acc8d6b8967",
+      "sourceGitBlob": "106d92154794e17142cb809bbcee4a654617f61c"
+    },
+    {
+      "sourcePath": "frontend/dev/demo-api.ts",
+      "targetPath": "dev/demo-api.ts",
+      "sourceSha256": "7def4354838934e3785b32339e6a1a650aee9cca971a86cae19bfde981a89678",
+      "sourceGitBlob": "830f489bb4d869d46e5e06b1e749234c2d2cdd38"
+    },
+    {
+      "sourcePath": "frontend/index.html",
+      "targetPath": "index.html",
+      "sourceSha256": "091a70c74ecebf0a938c081112e3baabb5c5fb9bf46c8621b7b773055bdfd885",
+      "sourceGitBlob": "0463781a07f5753a26fe0c3ffa1b320252305da4"
+    },
+    {
+      "sourcePath": "frontend/package-lock.json",
+      "targetPath": "package-lock.json",
+      "sourceSha256": "341344f7f9b646cdebeac264ae5a4c9c38b7070201244d7349a853f39c5a3073",
+      "sourceGitBlob": "76da8458ca4b339fd70b83ccf472979d44c872df"
+    },
+    {
+      "sourcePath": "frontend/package.json",
+      "targetPath": "package.json",
+      "sourceSha256": "7c60879edae10ef6c3c311870bd2304b7bb079a6c7d1464c8e7470dab347f8be",
+      "sourceGitBlob": "a0a1e721e292a04b0504d52fa8b84b69d4228a8e"
+    },
+    {
+      "sourcePath": "frontend/public/favicon.svg",
+      "targetPath": "public/favicon.svg",
+      "sourceSha256": "e89475da1c2eff5bccccc8920c165bc18202913385486778053da9be7354b699",
+      "sourceGitBlob": "4e90ed1fc420fd21ac5ca5f23323e63e1b1189c0"
+    },
+    {
+      "sourcePath": "frontend/src/App.vue",
+      "targetPath": "src/App.vue",
+      "sourceSha256": "ab17245b9443399aef58e6a12d94b6fd412ec7fb6663d07e43a4a8e7eb72ebd5",
+      "sourceGitBlob": "41c6ce379581e7988d2156f3bdb77c9db63843e0"
+    },
+    {
+      "sourcePath": "frontend/src/components/ConfigurationList.vue",
+      "targetPath": "src/components/ConfigurationList.vue",
+      "sourceSha256": "f054ac401494c060422c8538a967a9b9ca67b9470c9093dae23123fd474dcc84",
+      "sourceGitBlob": "6fefe42a497ed335be0ad6453a022e90cc83f721"
+    },
+    {
+      "sourcePath": "frontend/src/components/DeviceDeleteDialog.vue",
+      "targetPath": "src/components/DeviceDeleteDialog.vue",
+      "sourceSha256": "facd1d61e65399aae9a989480387edae24d6afa06138b59bf7c051018f581dc5",
+      "sourceGitBlob": "b0095e16ee6ee848a49948cc7ed3f6c9f278d971"
+    },
+    {
+      "sourcePath": "frontend/src/components/GameArtwork.vue",
+      "targetPath": "src/components/GameArtwork.vue",
+      "sourceSha256": "63972d9ee2203531c6e7e1fd1533276aa4fb6a4ea35844e5f6926da43eac1e46",
+      "sourceGitBlob": "1458842018e80a9e009243274b0a27ecc4459d61"
+    },
+    {
+      "sourcePath": "frontend/src/components/GamePicker.vue",
+      "targetPath": "src/components/GamePicker.vue",
+      "sourceSha256": "b1bf044419ea90793169a5e0199a9d227bb827ded65a331ca04e9dcd2527f402",
+      "sourceGitBlob": "2da12e53cc5ed165b4ac95d391d0b2735e06063c"
+    },
+    {
+      "sourcePath": "frontend/src/components/HelpDialog.vue",
+      "targetPath": "src/components/HelpDialog.vue",
+      "sourceSha256": "d3436c5b9b65bec48de8979120d44540ef99d83b86cba5b7e0a18b45a1fe3c24",
+      "sourceGitBlob": "4086eae27fafbca055d9eb0bd17ca35422cf451f"
+    },
+    {
+      "sourcePath": "frontend/src/components/LoginView.vue",
+      "targetPath": "src/components/LoginView.vue",
+      "sourceSha256": "e33e852a4f4cc87a61d23a7ebdc85a1b510a7d537be72e9fa6eefa9a31dce98f",
+      "sourceGitBlob": "d868314e8f33125dfed1762959ddc96e9211ea2e"
+    },
+    {
+      "sourcePath": "frontend/src/components/ScanLogin.vue",
+      "targetPath": "src/components/ScanLogin.vue",
+      "sourceSha256": "c8efcde073254ffa3ae4ca16bf88e971c316bb7abffd0ba751b056329ec7ddd9",
+      "sourceGitBlob": "2c0927daad0e2f525c805bb3a1dba3cefc691276"
+    },
+    {
+      "sourcePath": "frontend/src/lib/api.test.ts",
+      "targetPath": "src/lib/api.test.ts",
+      "sourceSha256": "712a1e04b41113d5ce3591a14d45ae24cf76aa03d7bc042e66d8d7c4155fd2a8",
+      "sourceGitBlob": "a6ad688f383aad6d8ff1d5da782c4fac864a138c"
+    },
+    {
+      "sourcePath": "frontend/src/lib/api.ts",
+      "targetPath": "src/lib/api.ts",
+      "sourceSha256": "478853217c733967f17aae3c0463f7a615eb05bf275603b3728c3714df1f7720",
+      "sourceGitBlob": "e4c9d46e9f4ec563b56b5bfe53792b02ce3eb62f"
+    },
+    {
+      "sourcePath": "frontend/src/lib/automatic-api.test.ts",
+      "targetPath": "src/lib/automatic-api.test.ts",
+      "sourceSha256": "27466c54cad20e6e54e065fd3eddf24ea6beb5903611d6adee757b922df13296",
+      "sourceGitBlob": "902d89dac19bb5e1644f23929c78d2bcccb439f2"
+    },
+    {
+      "sourcePath": "frontend/src/lib/configuration-preview.test.ts",
+      "targetPath": "src/lib/configuration-preview.test.ts",
+      "sourceSha256": "3ce44778a3ed26af99b3f49221f5c36cb7e0196eaf87441cd9ed047be1ad6465",
+      "sourceGitBlob": "a99063e0270473d3258de6550e0a026167585b94"
+    },
+    {
+      "sourcePath": "frontend/src/lib/demo-api.test.ts",
+      "targetPath": "src/lib/demo-api.test.ts",
+      "sourceSha256": "0000beaeff1a3c10dd4739e366bf2353d9282e209244a58d249f7e2531dfbdff",
+      "sourceGitBlob": "cc4e0cda02426aa1d03c329ca8f7bfae23c3228c"
+    },
+    {
+      "sourcePath": "frontend/src/lib/device-configuration.test.ts",
+      "targetPath": "src/lib/device-configuration.test.ts",
+      "sourceSha256": "393aadfa5823a896e399c49445767deb15a0b65d18f7fa69bff8273752fc48b3",
+      "sourceGitBlob": "5a08e61d96cf3471d90dcf45c78bfcc498b45881"
+    },
+    {
+      "sourcePath": "frontend/src/lib/device-configuration.ts",
+      "targetPath": "src/lib/device-configuration.ts",
+      "sourceSha256": "a73f8deb1881eb8cd1a8bc1bc65409f22d0a233b2b1cde14311b3b19235d3814",
+      "sourceGitBlob": "bc4dadc7aa3a72f39a29b471ab2a16f1c69a84a9"
+    },
+    {
+      "sourcePath": "frontend/src/lib/device-delete.test.ts",
+      "targetPath": "src/lib/device-delete.test.ts",
+      "sourceSha256": "87350f743f2b38641437bf2fe8f40fef82703b62ede1a5a1afbeb87bc8073ab5",
+      "sourceGitBlob": "7258fa08a50dbed74e5716c6fb5411057d7ee19e"
+    },
+    {
+      "sourcePath": "frontend/src/lib/device-editor.test.ts",
+      "targetPath": "src/lib/device-editor.test.ts",
+      "sourceSha256": "4c51dbcbdd8e520444377b976ac40013e3e949db5bd2fde5d5ef2ff0ca325765",
+      "sourceGitBlob": "6bd3d4639e35fb2b919c80c15a45fd1ea3161795"
+    },
+    {
+      "sourcePath": "frontend/src/lib/device-sorting.test.ts",
+      "targetPath": "src/lib/device-sorting.test.ts",
+      "sourceSha256": "73413cc48a0017c38bed5f929a428f583cb1dd0dc370ceb105f6d30feda352d5",
+      "sourceGitBlob": "e9f5c94d6d27671e2136bcbd355f7f3a839c0641"
+    },
+    {
+      "sourcePath": "frontend/src/lib/device-version.test.ts",
+      "targetPath": "src/lib/device-version.test.ts",
+      "sourceSha256": "7edc04afe9c701fc149db169131606625a08ba33b2f30e5d5d5aaf4e3393dfa7",
+      "sourceGitBlob": "096f07eb3d977358abba82cec85c85e5a2b91c34"
+    },
+    {
+      "sourcePath": "frontend/src/lib/devices.test.ts",
+      "targetPath": "src/lib/devices.test.ts",
+      "sourceSha256": "1617b60cb5fa3bc1a5e595dfb1b1822f69d4c3d752b272c04985e124556ff7e7",
+      "sourceGitBlob": "f2a778dd2a3ee3d56a33a01b6bd8f415602b7d1b"
+    },
+    {
+      "sourcePath": "frontend/src/lib/devices.ts",
+      "targetPath": "src/lib/devices.ts",
+      "sourceSha256": "ed42f4be784f34bd6140f0ca2b4b1c8e3c36e89fd38e2585c912893d95a7c267",
+      "sourceGitBlob": "7f9bcd8c7fd65ad80e0ad25b4a2dd345a83ae9e7"
+    },
+    {
+      "sourcePath": "frontend/src/lib/image-previews-api.test.ts",
+      "targetPath": "src/lib/image-previews-api.test.ts",
+      "sourceSha256": "7282db3ea7eba08c86fc38f035ff15a8e316cc0ca7a7142265c7e91aae4a4279",
+      "sourceGitBlob": "92c5894ae6c7c0acdb7f8106fa6fe2bc9956cf30"
+    },
+    {
+      "sourcePath": "frontend/src/lib/image-previews.test.ts",
+      "targetPath": "src/lib/image-previews.test.ts",
+      "sourceSha256": "b777beacee78e1990c7c0720815cbb555a89903f326403ba3f5fee098c7d00c4",
+      "sourceGitBlob": "77ebee999db66f202c7a73186a4a6fdb9fd4ea25"
+    },
+    {
+      "sourcePath": "frontend/src/lib/jwt-api.test.ts",
+      "targetPath": "src/lib/jwt-api.test.ts",
+      "sourceSha256": "06086d261e456e8e5432525859f6368865a2cedba78d62ccc4ae4664340248c1",
+      "sourceGitBlob": "f331775c5af1bd4eb306cd150f7d4593f70bee74"
+    },
+    {
+      "sourcePath": "frontend/src/lib/runtime-config.test.ts",
+      "targetPath": "src/lib/runtime-config.test.ts",
+      "sourceSha256": "6a504287c716ba0faf5372db8cf825ee6f2690cda4ccaccd0ce97663d56217d9",
+      "sourceGitBlob": "15463d5ed7035daced6e3ecdb6fd651291582344"
+    },
+    {
+      "sourcePath": "frontend/src/lib/scan-login-api.test.ts",
+      "targetPath": "src/lib/scan-login-api.test.ts",
+      "sourceSha256": "af2b227e1a7553eeb6052b0dd20b303f7cd4ad6f37100bdadead74da9c8a50e1",
+      "sourceGitBlob": "2296df29a937b7f301f96ac33afd1301bed03e62"
+    },
+    {
+      "sourcePath": "frontend/src/lib/scan-login.test.ts",
+      "targetPath": "src/lib/scan-login.test.ts",
+      "sourceSha256": "365d2ba615796c379aa01607e7ae80d36ba0ae86a47957dff72580436b0d1876",
+      "sourceGitBlob": "6560d7ace4ff6424bac0e27b4036aabf9cdf4a2d"
+    },
+    {
+      "sourcePath": "frontend/src/lib/scan-login.ts",
+      "targetPath": "src/lib/scan-login.ts",
+      "sourceSha256": "a748ad93d001a36b515a6eff2ebd19a5796c3204719df90ea5da6a72673c38e1",
+      "sourceGitBlob": "70dc7d656d025fccbcd8ddc70d353bfcdd543058"
+    },
+    {
+      "sourcePath": "frontend/src/lib/session-role.test.ts",
+      "targetPath": "src/lib/session-role.test.ts",
+      "sourceSha256": "d52457e6a674507e638fefd50128219510b619ede6e5a01ce016b9580fa940b7",
+      "sourceGitBlob": "36ee7c6d7e01d0d352c65bf274fcbe85428d4acf"
+    },
+    {
+      "sourcePath": "frontend/src/lib/test-renderer.ts",
+      "targetPath": "src/lib/test-renderer.ts",
+      "sourceSha256": "2035bd8c1c314ec90530910b2eeb23cf3e04076a375ca0c8966f76f17e350467",
+      "sourceGitBlob": "e6eb15b4320ec27f0993ac4107f3f8de48cfa0ac"
+    },
+    {
+      "sourcePath": "frontend/src/lib/useDeviceImagePreviews.ts",
+      "targetPath": "src/lib/useDeviceImagePreviews.ts",
+      "sourceSha256": "77acbead3f05604be2ef3f2880e5890e2d1826c45022b8425246cbe142e5aadd",
+      "sourceGitBlob": "233d2e774384c0f1ad744a18be28ffb9aece2eea"
+    },
+    {
+      "sourcePath": "frontend/src/lib/useModalFocus.ts",
+      "targetPath": "src/lib/useModalFocus.ts",
+      "sourceSha256": "aa65b48942bbb4c3a89824afa4a9a027a156114475236e55f11fea2d55875bd5",
+      "sourceGitBlob": "455870a7e1c1531d45e60a85862600556fca33c1"
+    },
+    {
+      "sourcePath": "frontend/src/main.ts",
+      "targetPath": "src/main.ts",
+      "sourceSha256": "0d42fb6bb74a51d647f20a0cd2bcdcc7b89b146f4cdfbf6f1f7b640e7e036119",
+      "sourceGitBlob": "fe5bae398bf7147490e7f9c3b7802f05a12938db"
+    },
+    {
+      "sourcePath": "frontend/src/style.css",
+      "targetPath": "src/style.css",
+      "sourceSha256": "3435ddeaa6dea93c1b03d7cbfa779e90be4fd5c71cbcfd235ff2b918fab57366",
+      "sourceGitBlob": "236552921298e19037d302a18828618188e04a03"
+    },
+    {
+      "sourcePath": "frontend/src/types.ts",
+      "targetPath": "src/types.ts",
+      "sourceSha256": "25e927047e376892321613596bdc054352b1c095e47615157552621659ddf5e5",
+      "sourceGitBlob": "95f22d4d7b50a6885da4c3a35044388857e3db10"
+    },
+    {
+      "sourcePath": "frontend/tsconfig.json",
+      "targetPath": "tsconfig.json",
+      "sourceSha256": "7d299e4f1581e43cdfcb0b4622c6a7c848aa5e1b7a7704830acb930f82164e93",
+      "sourceGitBlob": "ed7e582490bab95cca0119d4d3223b9c41eb51bf"
+    },
+    {
+      "sourcePath": "frontend/vite.config.ts",
+      "targetPath": "vite.config.ts",
+      "sourceSha256": "b108ed8e24de1f558989edb4b4f21345c3b8f7c0cbeb4855bc2ee78b61f8f0de",
+      "sourceGitBlob": "4e8fb884ed12920d0daa3b9ecaf3cf5a2c13379e"
+    },
+    {
+      "sourcePath": "dockerfile/frontend-nginx.conf.template",
+      "targetPath": "docker/frontend-nginx.conf.template",
+      "sourceSha256": "36d6eb01b4e7fdaa98e6474572522c7aabe2c99dfedfa933d941a6e507b5226b",
+      "sourceGitBlob": "b47c542bb34ebee313ab3ada3b7aa758c7d57709"
+    },
+    {
+      "sourcePath": "dockerfile/40-configure-frontends.sh",
+      "targetPath": "docker/40-configure-frontends.sh",
+      "sourceSha256": "337db7421a7efaddbfbd77860ce1111a2548fa2325ea445b64d9add59bd6c1a1",
+      "sourceGitBlob": "f48277f1995f9c6ddb0d9435f2dbf44dd268d544"
+    },
+    {
+      "sourcePath": "dockerfile/50-configure-miniprogram.sh",
+      "targetPath": "docker/50-configure-miniprogram.sh",
+      "sourceSha256": "169f3891f267a35481767eebe35b21cff76ca8371c6b87234188a399bb1f7cb6",
+      "sourceGitBlob": "56d474f7198f3607f2cfedcef32b2dbec162622d"
+    },
+    {
+      "sourcePath": "dockerfile/tests/README.md",
+      "targetPath": "docker/tests/README.md",
+      "sourceSha256": "b9c5bc7c719f4557038d44619c76844525935225e45f1e97c2fef61c8e44c423",
+      "sourceGitBlob": "3340c82dad10a8ce3700305699aaf932886281a9"
+    },
+    {
+      "sourcePath": "dockerfile/tests/test_frontend_proxy.py",
+      "targetPath": "docker/tests/test_frontend_proxy.py",
+      "sourceSha256": "eb453b00b37e2fc3dccc6365c83451165b9716b801b9f3bcfa9500d36d3ecdc1",
+      "sourceGitBlob": "b16adf7cb6128ac53a4b514d6dee995569237a13"
+    },
+    {
+      "sourcePath": "dockerfile/tests/test_miniprogram_failover.py",
+      "targetPath": "docker/tests/test_miniprogram_failover.py",
+      "sourceSha256": "acf04c3a1919b5da6a50c1da2de0a1a3ab338a665a6f3b42462b5ba2a6fa3bae",
+      "sourceGitBlob": "296eda45cc62ba5fd773cd67f5aa1a43df0ccc6c"
+    },
+    {
+      "sourcePath": "docs/ADMIN_API.md",
+      "targetPath": "docs/ADMIN_API.md",
+      "sourceSha256": "2d90423525023e6fc5c015d1cc492e882343f9db4de5b9b796f0d1b3237396d2",
+      "sourceGitBlob": "f4d39f59ad73597a2720496e5aea5d00620378ae"
+    }
+  ],
+  "adaptations": [
+    "Lift frontend/ tracked files to repository root",
+    "Read root Dockerfile in the two proxy tests",
+    "Replace monorepo README with standalone instructions",
+    "Add independent Docker build and verification-only CI",
+    "Rename packaging directory dockerfile/ to docker/ so root Dockerfile works on case-insensitive filesystems",
+    "Replace deployment example origins with non-production placeholders",
+    "Clarify ADMIN_API deployment and backend-test references for the standalone repository"
+  ],
+  "excluded": [
+    "node_modules",
+    "dist",
+    ".local",
+    "actual environment files",
+    "PHP backend",
+    "existing Portainer stack",
+    "existing publish workflow"
+  ]
+}
