@@ -7,7 +7,7 @@ export interface ScanLoginApi {
   cancel(ticketId: string): Promise<unknown>
 }
 export interface ScanLoginState {
-  phase: 'idle' | 'creating' | 'pending' | 'consuming' | 'expired' | 'cancelled' | 'consumed' | 'error'
+  phase: 'idle' | 'creating' | 'pending' | 'scanned' | 'consuming' | 'expired' | 'cancelled' | 'consumed' | 'error'
   ticket: ScanLoginTicket | null
   error: string
 }
@@ -24,9 +24,20 @@ export function createScanLoginController(options: ScanLoginOptions) {
   let disposed = false
   let consuming = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
   const active = (version: number) => !disposed && generation === version
 
   function update(phase: ScanLoginState['phase'], ticket = state.ticket, error = '') {
+    clearTimeout(expiryTimer)
+    if (ticket && (phase === 'pending' || phase === 'scanned')) {
+      // Expire even when a status request is still in flight.
+      const remaining = Math.max(0, Date.parse(ticket.expiresAt) - Date.now())
+      expiryTimer = setTimeout(() => {
+        generation++
+        clearTimeout(timer)
+        update('expired', ticket)
+      }, remaining)
+    }
     state = { phase, ticket, error }
     options.onState(state)
   }
@@ -37,7 +48,8 @@ export function createScanLoginController(options: ScanLoginOptions) {
   function retire() {
     generation++
     clearTimeout(timer)
-    if (state.ticket && !consuming && state.phase !== 'consumed') cancel(state.ticket.ticketId)
+    clearTimeout(expiryTimer)
+    if (state.ticket && !consuming && ['pending', 'scanned', 'error'].includes(state.phase)) cancel(state.ticket.ticketId)
   }
   function expired(ticket: ScanLoginTicket) { return Date.parse(ticket.expiresAt) <= Date.now() }
   function finishSession(session: Session, version: number) {
@@ -46,7 +58,7 @@ export function createScanLoginController(options: ScanLoginOptions) {
         if (session.user) {
           update('consumed')
           options.onSession(session)
-        } else update('error', state.ticket, '登录未成功，请刷新二维码后重试。')
+        } else update('error', state.ticket, '登录未成功，请刷新小程序码后重试。')
       }
     } finally {
       consuming = false
@@ -61,7 +73,7 @@ export function createScanLoginController(options: ScanLoginOptions) {
       finishSession(await options.api.consume(ticket.ticketId), version)
     } catch (error) {
       const confirmedFailure = error instanceof Error && 'status' in error && typeof error.status === 'number' && error.status >= 400
-      if (active(version)) update('error', ticket, confirmedFailure ? error.message : '登录结果无法确认，请刷新二维码后重新扫码。')
+      if (active(version)) update('error', ticket, confirmedFailure ? error.message : '登录结果无法确认，请刷新小程序码后重新扫码。')
       consuming = false
       options.onConsumeBusy(false)
     }
@@ -77,8 +89,10 @@ export function createScanLoginController(options: ScanLoginOptions) {
       if (!active(version)) return
       if (expired(ticket) || Date.parse(result.expiresAt) <= Date.now()) { update('expired'); return }
       if (result.status === 'approved') { await consume(ticket, version); return }
-      if (result.status !== 'pending') { update(result.status); return }
-      schedule(ticket, version)
+      if (result.status !== 'pending' && result.status !== 'scanned') { update(result.status); return }
+      const current = Date.parse(result.expiresAt) < Date.parse(ticket.expiresAt) ? { ...ticket, expiresAt: result.expiresAt } : ticket
+      if (result.status !== state.phase || current !== ticket) update(result.status, current)
+      schedule(current, version)
     } catch (error) {
       if (active(version)) update('error', ticket, error instanceof Error ? error.message : '无法获取扫码状态，请重试。')
     }
@@ -95,8 +109,13 @@ export function createScanLoginController(options: ScanLoginOptions) {
       update('pending', ticket)
       schedule(ticket, version)
     } catch (error) {
-      if (active(version)) update('error', null, error instanceof Error ? error.message : '无法生成二维码，请重试。')
+      if (active(version)) update('error', null, error instanceof Error ? error.message : '无法生成小程序码，请重试。')
     }
+  }
+  function imageFailed(ticketId: string) {
+    if (disposed || state.ticket?.ticketId !== ticketId || state.phase !== 'pending') return
+    retire()
+    update('error', null, '无法显示小程序码，请刷新后重试。')
   }
   function dispose() {
     if (disposed) return
@@ -104,5 +123,5 @@ export function createScanLoginController(options: ScanLoginOptions) {
     disposed = true
     // A completed consume response is required before this tab accepts a login.
   }
-  return { refresh, dispose }
+  return { refresh, dispose, imageFailed }
 }

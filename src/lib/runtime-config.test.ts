@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSSRApp, type ComponentOptions } from 'vue'
+import { createSSRApp, type ComponentOptions, type Ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
-import type { DeviceConfigurationPatch } from '../types'
+import type { DeviceConfigurationPatch, Session } from '../types'
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const configuration = { apiBase: '/api/admin-api', automatic: true, auth: 'jwt' }
@@ -91,6 +91,16 @@ describe('application automatic startup', () => {
     const render = () => renderToString(createSSRApp(component))
     await render()
     return { render, initialize: () => (state.initializeWorkspace as () => Promise<void>)(),
+      signOut: () => (state.signOut as () => Promise<void>)(),
+      retry: () => (state.connectSession as () => Promise<void>)(),
+      scanLogin: async () => {
+        const api = await import('./api')
+        const busy = state.scanConsumeBusy as Ref<boolean>
+        busy.value = true
+        const session = await api.consumeScanLoginTicket('a'.repeat(32))
+        await (state.acceptScanSession as (session: Session) => Promise<void>)(session)
+        busy.value = false
+      },
       submitLogin: (username: string, password: string) => (state.submitLogin as (u: string, p: string) => Promise<void>)(username, password),
       openPicker: (device: unknown) => (state.openPicker as (device: unknown) => void)(device),
       saveConfiguration: (patch: DeviceConfigurationPatch) => (state.saveConfiguration as (patch: DeviceConfigurationPatch) => Promise<void>)(patch) }
@@ -105,18 +115,51 @@ describe('application automatic startup', () => {
     expect(login).toContain('登录管理后台'); expect(login).not.toContain('正式后端'); expect(login).not.toContain('<select')
     fetchMock.mockResolvedValueOnce(response({ user: { username: 'admin' }, token: { accessToken: 'access', refreshToken: 'refresh', expires: '2099-01-01T00:00:00Z', refreshExpires: '2099-01-01T08:00:00Z' }, authMode: 'jwt' }))
     fetchMock.mockResolvedValueOnce(response([])); fetchMock.mockResolvedValueOnce(response([]))
+    expect(login).not.toContain('password')
     await app.submitLogin('admin', 'password')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await app.scanLogin()
     const workspace = await app.render()
     expect(workspace).toContain('admin'); expect(workspace).not.toContain('切换正式后端'); expect(workspace).not.toContain('backend-selector')
-    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/admin-api/login')
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/admin-api/scan-login/tickets/' + 'a'.repeat(32) + '/consume')
+    fetchMock.mockResolvedValueOnce(response({ user: null, authMode: 'jwt' }))
+    await app.signOut()
+    expect(await app.render()).toContain('刷新小程序码')
+  })
+
+  it('restores scanning when a signed-in manager loses permission', async () => {
+    fetchMock.mockResolvedValueOnce(response(configuration))
+      .mockResolvedValueOnce(response({ user: { username: 'manager', role: 'manager' }, scanLoginEnabled: true, authMode: 'jwt' }))
+      .mockResolvedValueOnce(response({ message: 'revoked' }, 403)).mockResolvedValueOnce(response([]))
+    const app = await application()
+    await app.initialize()
+    const html = await app.render()
+    expect(html).toContain('登录已过期或管理权限已变更')
+    expect(html).toContain('刷新小程序码')
+    expect(html).not.toContain('password')
+  })
+
+  it('recovers a disabled scan service through explicit retry without falling back to passwords', async () => {
+    fetchMock.mockResolvedValueOnce(response(configuration))
+      .mockResolvedValueOnce(response({ user: null, scanLoginEnabled: false, authMode: 'jwt' }))
+    const app = await application()
+    await app.initialize()
+    const html = await app.render()
+    expect(html).toContain('扫码登录尚未启用')
+    expect(html).toContain('重新连接')
+    expect(html).not.toContain('password')
+    fetchMock.mockResolvedValueOnce(response({ user: null, scanLoginEnabled: true, authMode: 'jwt' }))
+    await app.retry()
+    expect(await app.render()).toContain('刷新小程序码')
   })
 
   it('disables login on failed configuration and retries only when requested', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const app = await application(); await app.initialize()
     const html = await app.render()
-    expect(html).toContain('重试加载配置'); expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/)
-    expect(html).toMatch(/<input[^>]*id="username"[^>]*disabled/)
+    expect(html).toContain('重试加载配置')
+    expect(html).not.toContain('password')
+    expect(html).not.toContain('刷新小程序码')
     await app.submitLogin('admin', 'password'); expect(fetchMock).toHaveBeenCalledTimes(1)
     fetchMock.mockResolvedValueOnce(response(configuration)); fetchMock.mockResolvedValueOnce(response({ user: null, authMode: 'jwt' }))
     await app.initialize()

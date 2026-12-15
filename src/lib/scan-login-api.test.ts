@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const ticketId = 'a'.repeat(32)
-const ticket = { ticketId, qrText: `bujiaban-admin-login://v1/${ticketId}?secret=${'b'.repeat(64)}&origin=https%3A%2F%2Fb0.example.test`, expiresAt: '2099-10-11T12:05:00Z' }
+const ticket = { ticketId, qrImage: 'data:image/png;base64,AAAA', origin: 'https://c.4mr.cn', confirmationCode: '012345', expiresAt: '2099-10-11T12:05:00Z' }
 const token = { accessToken: 'access', refreshToken: 'refresh', expires: '2099-10-11T15:00:00Z', refreshExpires: '2099-10-11T20:00:00Z' }
 const config = { apiBase: '/api/admin-api', automatic: true, auth: 'jwt' }
 const proof = 'c'.repeat(64)
@@ -29,21 +29,26 @@ describe('JWT scan login API contract', () => {
     }
   })
 
-  it('uses the tab proof on password login and persists the returned access/refresh pair', async () => {
+  it('never submits credentials outside the local demo', async () => {
     const api = await import('./api')
-    fetchMock.mockResolvedValueOnce(response({ user: { username: 'admin' }, token, authMode: 'jwt' }))
-    expect(await api.login('admin', 'secret')).toMatchObject({ user: { username: 'admin' } })
-    const [, init] = fetchMock.mock.calls[0]!
-    expect(new Headers(init?.headers).get('X-Admin-Scan-Owner')).toBe(proof)
-    expect(init?.credentials).toBe('omit')
+    await expect(api.login('admin', 'secret')).rejects.toMatchObject({ status: 403 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('supports JPEG codes, leading zeroes and the separate scanned phase', async () => {
+    const api = await import('./api')
+    fetchMock.mockResolvedValueOnce(response({ ...ticket, qrImage: 'data:image/jpeg;base64,/9j/AA==' }))
+    expect(await api.createScanLoginTicket()).toMatchObject({ confirmationCode: '012345' })
+    fetchMock.mockResolvedValueOnce(response({ status: 'scanned', expiresAt: ticket.expiresAt }))
+    expect(await api.getScanLoginTicket(ticketId)).toMatchObject({ status: 'scanned' })
   })
 
   it('keeps a generated owner proof stable when sessionStorage is unavailable', async () => {
     const api = await import('./api')
     sessionStorage.getItem.mockImplementation(() => { throw new DOMException('blocked', 'SecurityError') })
     sessionStorage.setItem.mockImplementation(() => { throw new DOMException('blocked', 'SecurityError') })
-    fetchMock.mockResolvedValueOnce(response({ user: { username: 'admin' }, token, authMode: 'jwt' })); await api.login('admin', 'secret')
     fetchMock.mockResolvedValueOnce(response(ticket)); await api.createScanLoginTicket()
+    fetchMock.mockResolvedValueOnce(response({ status: 'scanned', expiresAt: ticket.expiresAt })); await api.getScanLoginTicket(ticketId)
     const loginProof = new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('X-Admin-Scan-Owner')
     const scanProof = new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('X-Admin-Scan-Owner')
     expect(loginProof).toMatch(/^[a-f0-9]{64}$/)
@@ -54,7 +59,7 @@ describe('JWT scan login API contract', () => {
     const api = await import('./api')
     fetchMock.mockResolvedValueOnce(response(ticket)); await api.createScanLoginTicket()
     fetchMock.mockResolvedValueOnce(response({ status: 'approved', expiresAt: ticket.expiresAt })); await api.getScanLoginTicket(ticketId)
-    fetchMock.mockResolvedValueOnce(response({ user: { username: 'wechat-user', role: 'device_manager' }, token, authMode: 'jwt' }))
+    fetchMock.mockResolvedValueOnce(response({ user: { username: 'wechat-user', role: 'manager' }, token, authMode: 'jwt' }))
     await api.consumeScanLoginTicket(ticketId)
     fetchMock.mockResolvedValueOnce(response({ status: 'consumed', expiresAt: ticket.expiresAt })); await api.cancelScanLoginTicket(ticketId)
     fetchMock.mockResolvedValueOnce(response([])); await api.getDevices()
@@ -62,7 +67,11 @@ describe('JWT scan login API contract', () => {
       '/api/admin-api/scan-login/tickets', `/api/admin-api/scan-login/tickets/${ticketId}`,
       `/api/admin-api/scan-login/tickets/${ticketId}/consume`, `/api/admin-api/scan-login/tickets/${ticketId}/cancel`, '/api/admin-api/devices',
     ])
-    for (const [, init] of fetchMock.mock.calls.slice(0, 4)) expect(new Headers(init?.headers).get('X-Admin-Scan-Owner')).toBe(proof)
+    for (const [, init] of fetchMock.mock.calls.slice(0, 4)) {
+      expect(new Headers(init?.headers).get('X-Admin-Scan-Owner')).toBe(proof)
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false)
+      expect(init?.cache).toBe('no-store')
+    }
     expect(new Headers(fetchMock.mock.calls[4]?.[1]?.headers).get('Authorization')).toBe('Bearer access')
     for (const [, init] of fetchMock.mock.calls) expect(init?.credentials).toBe('omit')
   })
@@ -84,8 +93,12 @@ describe('JWT scan login API contract', () => {
   })
 
   it.each([
-    { ...ticket, ticketId: 'invalid' }, { ...ticket, qrText: ticket.qrText.replace('b'.repeat(64), 'bad') },
-    { ...ticket, qrText: ticket.qrText.replace('https%3A', 'http%3A') },
+    { ...ticket, ticketId: 'invalid' }, { ...ticket, qrImage: 'https://example.com/qr.png' },
+    { ...ticket, qrImage: 'data:image/svg+xml;base64,AAAA' }, { ...ticket, qrImage: 'data:image/png;base64,??' },
+    { ...ticket, origin: 'https://c.4mr.cn.other.test' }, { ...ticket, origin: 'http://c.4mr.cn' },
+    { ...ticket, confirmationCode: '12345' }, { ...ticket, confirmationCode: '1234ab' },
+    { ...ticket, confirmationCode: 123456 }, { ...ticket, expiresAt: 'yesterday' },
+    { ticketId, expiresAt: ticket.expiresAt, qrText: 'obsolete' },
   ])('rejects invalid QR ticket data', async invalid => {
     const api = await import('./api'); fetchMock.mockResolvedValueOnce(response(invalid))
     await expect(api.createScanLoginTicket()).rejects.toMatchObject({ status: 502 })

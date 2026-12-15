@@ -27,11 +27,11 @@ describe('JWT admin API', () => {
   })
 
   it('stores login tokens and sends Bearer Authorization on subsequent calls', async () => {
-    fetchMock.mockResolvedValueOnce(response({ user: null, scanLoginEnabled: false, authMode: 'jwt' }))
+    fetchMock.mockResolvedValueOnce(response({ user: null, scanLoginEnabled: true, authMode: 'jwt' }))
     fetchMock.mockResolvedValueOnce(response(auth))
     fetchMock.mockResolvedValueOnce(response([]))
-    const api = await import('./api'); await api.initializeApi(); await api.getSession(); await api.login('admin', 'secret'); await api.getDevices()
-    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/admin-api/login')
+    const api = await import('./api'); await api.initializeApi(); await api.getSession(); await api.consumeScanLoginTicket('b'.repeat(32)); await api.getDevices()
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/admin-api/scan-login/tickets/' + 'b'.repeat(32) + '/consume')
     expect(fetchMock.mock.calls[3]?.[1]).toMatchObject({ credentials: 'omit' })
     expect(new Headers(fetchMock.mock.calls[3]?.[1]?.headers).get('Authorization')).toBe('Bearer access-one')
     expect(local.setItem).toHaveBeenCalled()

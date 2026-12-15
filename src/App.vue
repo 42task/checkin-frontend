@@ -20,7 +20,6 @@ const connectingSession = ref(false)
 const loginBusy = ref(false)
 const scanConsumeBusy = ref(false)
 const scanLoginEnabled = ref(false)
-const loginView = ref<InstanceType<typeof LoginView>>()
 const loginError = ref('')
 const devices = ref<Device[]>([])
 const games = ref<Game[]>([])
@@ -73,8 +72,8 @@ const filteredGames = computed(() => games.value.filter(game => `${game.name} ${
 const syncingTime = computed(() => lastSynced.value?.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) || '尚未同步')
 const statusLabels = { online: '在线', offline: '离线', unknown: '状态未知' }
 const currentTitle = computed(() => activeView.value === 'devices' ? '设备管理' : '游戏库')
-const deviceManager = computed(() => user.value?.role === 'device_manager')
-const canDeleteDevices = computed(() => user.value?.role === 'admin')
+const deviceManager = computed(() => user.value?.role === 'device_manager' || user.value?.role === 'manager')
+const canDeleteDevices = computed(() => user.value?.role === 'admin' || user.value?.role === 'root')
 const identityLabel = computed(() => deviceManager.value ? '关联设备管理' : '管理员')
 
 // Selector defaults run before a column click applies its explicit direction.
@@ -124,7 +123,6 @@ function resetWorkspace() {
   saving.value = false
   loginBusy.value = false
   logoutBusy.value = false
-  scanLoginEnabled.value = false
   lastSynced.value = null
   activeView.value = 'devices'
   search.value = ''
@@ -142,13 +140,13 @@ function resetWorkspace() {
   clearTimeout(toastTimeout)
 }
 function expireSession(error: unknown) {
-  if (error instanceof ApiError && error.status === 401) {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
     viewVersion++
     loadVersion++
     resetWorkspace()
     connectingSession.value = false
     ready.value = true
-    loginError.value = '登录已过期，请重新登录。'
+    loginError.value = error.status === 403 ? '登录已过期或管理权限已变更，请重新登录。' : '登录已过期，请重新登录。'
     return true
   }
   return false
@@ -171,8 +169,7 @@ async function loadData() {
   loading.value = false
 }
 async function submitLogin(username: string, password: string) {
-  if (!configurationReady.value || loginBusy.value || scanConsumeBusy.value || connectingSession.value || configurationBusy.value) return
-  loginView.value?.stopScan()
+  if (!isDemoMode || !configurationReady.value || loginBusy.value || scanConsumeBusy.value || connectingSession.value || configurationBusy.value) return
   const version = viewVersion
   loginBusy.value = true
   loginError.value = ''
@@ -189,7 +186,7 @@ async function submitLogin(username: string, password: string) {
 async function acceptScanSession(session: Session) {
   if (!scanConsumeBusy.value || loginBusy.value || connectingSession.value || !session.user) return
   const version = viewVersion
-  user.value = { ...session.user, role: session.user.role ?? 'device_manager' }
+  user.value = session.user
   demo.value = false
   loginError.value = ''
   if (version === viewVersion) await loadData()
@@ -260,6 +257,7 @@ async function confirmDeletion() {
 async function connectSession() {
   const version = viewVersion
   connectingSession.value = true
+  scanLoginEnabled.value = false
   loginError.value = ''
   try {
     const session = await getSession()
@@ -324,7 +322,7 @@ onBeforeUnmount(() => { unsubscribeAuthChanges?.(); clearTimeout(toastTimeout) }
 
 <template>
   <div v-if="!ready" class="boot-screen" role="status"><span class="brand-symbol">不<span></span></span><LoaderCircle :size="22" class="spin" /><span>正在连接工作空间…</span></div>
-  <LoginView v-else-if="!user" ref="loginView" :busy="loginBusy || connectingSession" :disabled="configurationBusy || !configurationReady" :error="loginError" :demo="demo" :scan-login-enabled="scanLoginEnabled" @login="submitLogin" @authenticated="acceptScanSession" @scan-busy="scanConsumeBusy = $event">
+  <LoginView v-else-if="!user" @retry="connectSession" :busy="loginBusy || connectingSession" :disabled="configurationBusy || !configurationReady" :error="loginError" :demo="demo" :scan-login-enabled="scanLoginEnabled" @login="submitLogin" @authenticated="acceptScanSession" @scan-busy="scanConsumeBusy = $event">
     <template #environment>
       <div v-if="configurationError" class="data-error" role="alert"><CircleX :size="20" /><div><strong>无法加载后端配置</strong><p>{{ configurationError }}</p><button type="button" class="button secondary" :disabled="configurationBusy" @click="initializeWorkspace">{{ configurationBusy ? '正在加载配置…' : '重试加载配置' }}</button></div></div>
     </template>

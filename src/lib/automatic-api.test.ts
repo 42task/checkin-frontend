@@ -28,7 +28,7 @@ describe('automatic JWT API', () => {
   it('does not replay a business write after HTTP or network failure', async () => {
     const api = await import('./api')
     fetchMock.mockResolvedValueOnce(response(session('access')))
-    await api.login('admin', 'password')
+    await api.consumeScanLoginTicket('b'.repeat(32))
     fetchMock.mockResolvedValueOnce(response({ message: 'expired' }, 401))
     await expect(api.assignGame(1, 638)).rejects.toMatchObject({ status: 401 })
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -38,7 +38,7 @@ describe('automatic JWT API', () => {
   it.each([200, 503, 401])('sends one partial device configuration write through JWT auth for HTTP %i', async status => {
     const api = await import('./api')
     fetchMock.mockResolvedValueOnce(response(session('access')))
-    await api.login('admin', 'password')
+    await api.consumeScanLoginTicket('b'.repeat(32))
     const patch = { title: '大厅新名称', slogans: ['欢迎'], pictures: [] }
     const updated = { ...device, name: patch.title, ...patch, thumbs: ['retained.webp'] }
     fetchMock.mockResolvedValueOnce(response(status === 200 ? updated : { message: '保存失败' }, status))
@@ -106,7 +106,7 @@ describe('automatic JWT API', () => {
   it('uses a stable per-tab proof for login/logout and never sends cookies or CSRF', async () => {
     const api = await import('./api')
     const proof = 'a'.repeat(64); sessionStorage.getItem.mockReturnValue(proof)
-    fetchMock.mockResolvedValueOnce(response(session('access'))); await api.login('admin', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('access'))); await api.consumeScanLoginTicket('b'.repeat(32))
     fetchMock.mockResolvedValueOnce(response({ user: null, authMode: 'jwt' })); await api.logout()
     for (const [, init] of fetchMock.mock.calls) {
       expect(init?.credentials).toBe('omit')
@@ -119,8 +119,8 @@ describe('automatic JWT API', () => {
   it('rejects a late login and keeps the newer login token', async () => {
     const api = await import('./api')
     const old = deferred<Response>(); fetchMock.mockReturnValueOnce(old.promise)
-    const oldLogin = api.login('old', 'password')
-    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.login('new', 'password')
+    const oldLogin = api.consumeScanLoginTicket('a'.repeat(32))
+    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.consumeScanLoginTicket('b'.repeat(32))
     old.resolve(response(session('old')))
     await expect(oldLogin).rejects.toThrow(/登录状态已更新/)
     fetchMock.mockResolvedValueOnce(response([device])); await api.getDevices()
@@ -131,8 +131,8 @@ describe('automatic JWT API', () => {
     const api = await import('./api')
     const old = deferred<Response>(); fetchMock.mockReturnValueOnce(old.promise)
     const consume = api.consumeScanLoginTicket('a'.repeat(32))
-    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.login('new', 'password')
-    old.resolve(response({ ...session('scan-old'), user: { username: 'scan-user', role: 'device_manager' } }))
+    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.consumeScanLoginTicket('b'.repeat(32))
+    old.resolve(response({ ...session('scan-old'), user: { username: 'scan-user', role: 'manager' } }))
     await expect(consume).rejects.toThrow(/登录状态已更新/)
     fetchMock.mockResolvedValueOnce(response([device])); await api.getDevices()
     expect(new Headers(fetchMock.mock.calls.at(-1)?.[1]?.headers).get('Authorization')).toBe('Bearer new')
@@ -140,10 +140,10 @@ describe('automatic JWT API', () => {
 
   it('does not let a late logout clear a newer login', async () => {
     const api = await import('./api')
-    fetchMock.mockResolvedValueOnce(response(session('before'))); await api.login('before', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('before'))); await api.consumeScanLoginTicket('b'.repeat(32))
     const pendingLogout = deferred<Response>(); fetchMock.mockReturnValueOnce(pendingLogout.promise)
     const logout = api.logout()
-    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.login('new', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.consumeScanLoginTicket('b'.repeat(32))
     pendingLogout.resolve(response({ user: null, authMode: 'jwt' }))
     await expect(logout).rejects.toThrow(/登录状态已更新/)
     fetchMock.mockResolvedValueOnce(response([device])); await api.getDevices()
@@ -155,7 +155,7 @@ describe('automatic JWT API', () => {
     localStorage.getItem.mockReturnValue(JSON.stringify(token('old', '2026-10-16T12:00:20Z')))
     const refresh = deferred<Response>(); fetchMock.mockReturnValueOnce(refresh.promise)
     const oldWrite = api.assignGame(1, 638)
-    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.login('new', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.consumeScanLoginTicket('b'.repeat(32))
     refresh.resolve(response({ user: { username: 'old' }, token: token('refreshed-old'), authMode: 'jwt' }))
     await expect(oldWrite).rejects.toMatchObject({ status: 0, message: expect.stringContaining('登录状态已更新') })
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -167,17 +167,17 @@ describe('automatic JWT API', () => {
     const api = await import('./api')
     const old = deferred<Response>(); fetchMock.mockReturnValueOnce(old.promise)
     const oldSession = api.getSession()
-    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.login('new', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.consumeScanLoginTicket('b'.repeat(32))
     old.resolve(response({ user: { username: 'old' }, authMode: 'jwt' }))
     await expect(oldSession).rejects.toMatchObject({ status: 0, message: expect.stringContaining('登录状态已更新') })
   })
 
   it('does not clear a new token when an older request returns 401', async () => {
     const api = await import('./api')
-    fetchMock.mockResolvedValueOnce(response(session('old'))); await api.login('old', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('old'))); await api.consumeScanLoginTicket('a'.repeat(32))
     const pendingRead = deferred<Response>(); fetchMock.mockReturnValueOnce(pendingRead.promise)
     const read = api.getDevices()
-    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.login('new', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('new'))); await api.consumeScanLoginTicket('b'.repeat(32))
     pendingRead.resolve(response({ message: 'expired' }, 401))
     await expect(read).rejects.toMatchObject({ status: 0, message: expect.stringContaining('登录状态已更新') })
     fetchMock.mockResolvedValueOnce(response([device])); await api.getDevices()
@@ -186,7 +186,7 @@ describe('automatic JWT API', () => {
 
   it('syncs token replacement and logout from another browser tab', async () => {
     const api = await import('./api')
-    fetchMock.mockResolvedValueOnce(response(session('initial'))); await api.login('admin', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('initial'))); await api.consumeScanLoginTicket('b'.repeat(32))
     stored = JSON.stringify(token('other-tab'))
     storageEvents.dispatchEvent(Object.assign(new Event('storage'), { key: 'game-admin-jwt-v1', newValue: stored }))
     fetchMock.mockResolvedValueOnce(response([device])); await api.getDevices()
@@ -208,18 +208,28 @@ describe('automatic JWT API', () => {
   it('removes stale persisted credentials when storage quota blocks a new login token', async () => {
     const api = await import('./api')
     localStorage.setItem.mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError') })
-    fetchMock.mockResolvedValueOnce(response(session('new-memory'))); await api.login('admin', 'password')
+    fetchMock.mockResolvedValueOnce(response(session('new-memory'))); await api.consumeScanLoginTicket('b'.repeat(32))
     expect(localStorage.removeItem).toHaveBeenCalled()
     fetchMock.mockResolvedValueOnce(response([device])); await api.getDevices()
     expect(new Headers(fetchMock.mock.calls.at(-1)?.[1]?.headers).get('Authorization')).toBe('Bearer new-memory')
   })
 
-  it('recovers an anonymous session and scan capability after a stored access token is revoked', async () => {
+  it.each([401, 403])('recovers anonymous scan capability after revocation (HTTP %i)', async status => {
     const api = await import('./api')
     localStorage.getItem.mockReturnValue(JSON.stringify(token('revoked')))
-    fetchMock.mockResolvedValueOnce(response({ message: 'revoked' }, 401))
+    fetchMock.mockResolvedValueOnce(response({ message: 'revoked' }, status))
     fetchMock.mockResolvedValueOnce(response({ user: null, scanLoginEnabled: true, authMode: 'jwt' }))
     expect(await api.getSession()).toMatchObject({ user: null, scanLoginEnabled: true, authMode: 'jwt' })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).has('Authorization')).toBe(false)
+  })
+
+  it('does not attach or refresh an old access token while starting a new scan', async () => {
+    const api = await import('./api')
+    localStorage.getItem.mockReturnValue(JSON.stringify(token('old', '2026-10-16T12:00:20Z')))
+    fetchMock.mockResolvedValueOnce(response({ status: 'scanned', expiresAt: '2026-10-16T12:02:00Z' }))
+    await api.getScanLoginTicket('b'.repeat(32))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).has('Authorization')).toBe(false)
   })
 })

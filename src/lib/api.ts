@@ -110,7 +110,7 @@ function isSession(value: unknown): value is Session {
     && (value.csrfToken === undefined || (typeof value.csrfToken === 'string' && value.csrfToken.length > 0))
     && (value.token === undefined || isTokens(value.token))
     && (value.user === null || (isRecord(value.user) && typeof value.user.username === 'string' && value.user.username.length > 0
-      && (value.user.role === undefined || value.user.role === 'admin' || value.user.role === 'device_manager')))
+      && (value.user.role === undefined || value.user.role === 'admin' || value.user.role === 'device_manager' || value.user.role === 'root' || value.user.role === 'manager')))
     && (value.demo === undefined || typeof value.demo === 'boolean')
     && (value.scanLoginEnabled === undefined || typeof value.scanLoginEnabled === 'boolean')
 }
@@ -215,20 +215,18 @@ function isIsoDate(value: unknown): value is string {
 }
 
 function isScanLoginTicket(value: unknown): value is ScanLoginTicket {
-  if (!isRecord(value) || typeof value.ticketId !== 'string' || !/^[a-f0-9]{32}$/.test(value.ticketId)
-    || typeof value.qrText !== 'string' || !isIsoDate(value.expiresAt)) return false
-  const match = value.qrText.match(/^bujiaban-admin-login:\/\/v1\/([a-f0-9]{32})\?secret=[a-f0-9]{64}&origin=([^&]+)$/)
-  if (!match || match[1] !== value.ticketId) return false
-  try {
-    const origin = decodeURIComponent(match[2]!)
-    const url = new URL(origin)
-    return url.protocol === 'https:' && url.origin === origin && encodeURIComponent(origin) === match[2]
-  } catch { return false }
+  return isRecord(value)
+    && typeof value.ticketId === 'string' && /^[a-f0-9]{32}$/.test(value.ticketId)
+    && value.origin === 'https://c.4mr.cn'
+    && typeof value.confirmationCode === 'string' && /^\d{6}$/.test(value.confirmationCode)
+    && typeof value.qrImage === 'string' && value.qrImage.length <= 3_000_000
+    && /^data:image\/(?:png|jpeg);base64,[a-zA-Z0-9+/]+={0,2}$/.test(value.qrImage)
+    && isIsoDate(value.expiresAt)
 }
 
 function isScanLoginStatus(value: unknown): value is ScanLoginTicketStatus {
   return isRecord(value) && typeof value.status === 'string'
-    && ['pending', 'approved', 'consumed', 'cancelled', 'expired'].includes(value.status)
+    && ['pending', 'scanned', 'approved', 'consumed', 'cancelled', 'expired'].includes(value.status)
     && isIsoDate(value.expiresAt)
 }
 
@@ -290,7 +288,9 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   const base = apiBase()
   const jwt = configuration?.auth === 'jwt' && !isDemoMode
   const identityAtStart = authGeneration
-  if (jwt && !['/login', '/refresh', '/logout'].includes(path)) {
+  // Scan operations authenticate the originating tab, independently of any old JWT.
+  const scan = path.startsWith('/scan-login/')
+  if (jwt && !scan && !['/refresh', '/logout'].includes(path)) {
     loadTokens()
     if (tokens && Date.parse(tokens.expires) <= Date.now() + 60_000) await refreshTokens()
   }
@@ -300,7 +300,7 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   if (init.body) headers.set('Content-Type', 'application/json')
   if (jwt) {
     loadTokens()
-    if (tokens) headers.set('Authorization', `Bearer ${tokens.accessToken}`)
+    if (!scan && tokens) headers.set('Authorization', `Bearer ${tokens.accessToken}`)
     else headers.delete('Authorization')
     if (init.headers && new Headers(init.headers).has('X-Admin-Scan-Owner')) headers.set('X-Admin-Scan-Owner', ownerProof())
   } else if (csrfToken && init.method && init.method !== 'GET') headers.set('X-CSRF-Token', csrfToken)
@@ -332,7 +332,8 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   }
   if (jwt && (identityAtStart !== authGeneration || requestTokenGeneration !== tokenGeneration)) throw staleAuthError()
   if (!result.ok) {
-    if (result.status === 401 && jwt && requestTokenGeneration === tokenGeneration && tokens?.accessToken === requestAccessToken) saveTokens(undefined)
+    const revoked = result.status === 401 || (result.status === 403 && ['/session', '/refresh'].includes(path))
+    if (revoked && jwt && requestAccessToken && requestTokenGeneration === tokenGeneration && tokens?.accessToken === requestAccessToken) saveTokens(undefined)
     if ((result.status === 401 || result.status === 403) && !jwt) {
       csrfToken = undefined
       sessionVersion++
@@ -360,7 +361,7 @@ async function fetchSession(): Promise<Session> {
   catch (error) {
     // Recover scan-login capability after a revoked stored credential. This
     // anonymous identity read is safe; business reads and writes are never replayed.
-    if (!hadStoredToken || !(error instanceof ApiError) || error.status !== 401) throw error
+    if (!hadStoredToken || !(error instanceof ApiError) || ![401, 403].includes(error.status) || tokens || identity !== authGeneration) throw error
     responseBody = await request('/session')
   }
   if (identity !== authGeneration || version !== sessionVersion) throw staleAuthError()
@@ -434,21 +435,9 @@ export async function getSession(): Promise<Session> { return fetchSession() }
 
 export async function login(username: string, password: string): Promise<Session> {
   apiBase()
-  if (isDemoMode || configuration?.auth !== 'jwt') {
-    const version = ++sessionVersion
-    return acceptSession(decode(await write('/login', 'POST', { username, password }), isSession), version)
-  }
-  loadTokens()
-  const identity = beginIdentityChange()
-  tokenGeneration++
-  const value = decodeJwtSession(await request('/login', { method: 'POST', body: JSON.stringify({ username, password }), headers: { 'X-Admin-Scan-Owner': 'required' } }))
-  if (identity.auth !== authGeneration || identity.session !== sessionVersion) throw staleAuthError()
-  if (configuration?.auth === 'jwt') {
-    if (!value.token || !value.user || value.authMode !== 'jwt') throw invalidResponse()
-    saveTokens(value.token)
-    return value
-  }
-  return value
+  if (!isDemoMode) throw new ApiError('请使用微信扫码登录', 403)
+  const version = ++sessionVersion
+  return acceptSession(decode(await write('/login', 'POST', { username, password }), isSession), version)
 }
 
 export async function logout(): Promise<void> {
@@ -474,35 +463,23 @@ export async function logout(): Promise<void> {
 
 export async function createScanLoginTicket(): Promise<ScanLoginTicket> {
   requireScanLogin()
-  if (isDemoMode || configuration?.auth !== 'jwt') return decode(await write('/scan-login/tickets', 'POST', undefined, 'no-store'), isScanLoginTicket)
   return decode(await request('/scan-login/tickets', { method: 'POST', cache: 'no-store', headers: { 'X-Admin-Scan-Owner': 'required' } }), isScanLoginTicket)
 }
 
 export async function getScanLoginTicket(ticketId: string): Promise<ScanLoginTicketStatus> {
   requireScanLogin()
-  if (isDemoMode || configuration?.auth !== 'jwt') return decode(await request(scanLoginPath(ticketId), { cache: 'no-store' }), isScanLoginStatus)
   return decode(await request(scanLoginPath(ticketId), { cache: 'no-store', headers: { 'X-Admin-Scan-Owner': 'required' } }), isScanLoginStatus)
 }
 
 export async function consumeScanLoginTicket(ticketId: string): Promise<Session> {
   requireScanLogin()
   const path = `${scanLoginPath(ticketId)}/consume`
-  if (isDemoMode || configuration?.auth !== 'jwt') {
-    const version = ++sessionVersion
-    const legacy = decode(await write(path, 'POST', undefined, 'no-store'), isSession)
-    if (!legacy.user) throw invalidResponse()
-    return acceptSession(legacy, version)
-  }
   const identity = beginIdentityChange()
   tokenGeneration++
   const session = decodeJwtSession(await request(path, { method: 'POST', cache: 'no-store', headers: { 'X-Admin-Scan-Owner': 'required' } }))
-  if (!session.user) throw invalidResponse()
-  if (configuration?.auth === 'jwt') {
-    if (!session.token || session.authMode !== 'jwt') throw invalidResponse()
-    if (identity.auth !== authGeneration || identity.session !== sessionVersion) throw staleAuthError()
-    saveTokens(session.token)
-    return session
-  }
+  if (!session.user || !session.token) throw invalidResponse()
+  if (identity.auth !== authGeneration || identity.session !== sessionVersion) throw staleAuthError()
+  saveTokens(session.token)
   return session
 }
 
@@ -510,9 +487,7 @@ type ScanLoginCancellation = { status: 'cancelled' | 'expired' | 'consumed'; exp
 export async function cancelScanLoginTicket(ticketId: string): Promise<ScanLoginCancellation> {
   requireScanLogin()
   const path = `${scanLoginPath(ticketId)}/cancel`
-  const result = isDemoMode || configuration?.auth !== 'jwt'
-    ? await write(path, 'POST', undefined, 'no-store')
-    : await request(path, { method: 'POST', cache: 'no-store', headers: { 'X-Admin-Scan-Owner': 'required' } })
+  const result = await request(path, { method: 'POST', cache: 'no-store', headers: { 'X-Admin-Scan-Owner': 'required' } })
   return decode(result,
     (value): value is ScanLoginCancellation => isRecord(value) && typeof value.status === 'string'
       && ['cancelled', 'expired', 'consumed'].includes(value.status)

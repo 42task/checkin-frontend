@@ -40,7 +40,7 @@ export interface Game {
 }
 
 export interface Session {
-  user: { username: string; role?: 'admin' | 'device_manager' } | null
+  user: { username: string; role?: 'admin' | 'device_manager' | 'root' | 'manager' } | null
   csrfToken?: string
   token?: { accessToken: string; refreshToken: string; expires: string; refreshExpires: string }
   authMode?: 'jwt' | 'session'
@@ -50,11 +50,13 @@ export interface Session {
 
 export interface ScanLoginTicket {
   ticketId: string
-  qrText: string
+  qrImage: string
+  origin: string
+  confirmationCode: string
   expiresAt: string
 }
 
-export type ScanLoginStatus = 'pending' | 'approved' | 'consumed' | 'cancelled' | 'expired'
+export type ScanLoginStatus = 'pending' | 'scanned' | 'approved' | 'consumed' | 'cancelled' | 'expired'
 
 export interface ScanLoginTicketStatus {
   status: ScanLoginStatus

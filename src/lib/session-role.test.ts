@@ -38,8 +38,8 @@ describe('device management permission presentation', () => {
     return render()
   }
 
-  it('identifies the device manager and explains the empty associated device list', async () => {
-    const html = await renderWorkspace('device_manager')
+  it.each(['device_manager', 'manager'])('shows assigned devices for %s', async role => {
+    const html = await renderWorkspace(role)
     expect(html).toContain('<small>关联设备管理</small>')
     expect(html).toContain('你关联的设备')
     expect(html).toContain('还没有关联设备')
@@ -48,21 +48,27 @@ describe('device management permission presentation', () => {
     expect(html).not.toContain('<small>管理员</small>')
   })
 
-  it.each([undefined, 'admin'])('preserves administrator presentation for the %s password Session', async role => {
+  it.each([undefined, 'admin', 'root'])('preserves administrator presentation for the %s Session', async role => {
     const html = await renderWorkspace(role)
     expect(html).toContain('<small>管理员</small>')
     expect(html).toContain('当前工作空间全部设备')
     expect(html).not.toContain('还没有关联设备')
   })
 
-  it('explains that WeChat login manages associated devices without claiming administrator access', async () => {
+  it('offers a mini program code and numeric confirmation only in the real application', async () => {
     const html = await renderToString(createSSRApp({ render: () => h(LoginView, { busy: false, error: '', demo: false, scanLoginEnabled: true }) }))
-    expect(html).toContain('微信扫码仅可管理自己关联的设备')
-    expect(html).not.toContain('仅指定微信管理员')
+    expect(html).toContain('仅 root 和 manager 可扫码登录设备管理后台')
+    expect(html).toContain('核对六位数字')
+    expect(html).not.toContain('password')
     const qr = await renderToString(createSSRApp({ render: () => h(ScanLogin) }))
-    expect(qr).toContain('登录后仅可管理当前微信账号关联的设备')
-    expect(qr).toContain('我的 → 扫码登录设备后台')
-    expect(qr).not.toContain('指定微信管理员')
+    expect(qr).toContain('刷新小程序码')
+    expect(qr).not.toContain('我的 → 扫码登录设备后台')
+  })
+
+  it('keeps the offline demo password form isolated from the scanning flow', async () => {
+    const html = await renderToString(createSSRApp({ render: () => h(LoginView, { busy: false, error: '', demo: true, scanLoginEnabled: true }) }))
+    expect(html).toContain('id="password"')
+    expect(html).not.toContain('刷新小程序码')
   })
 
   it('shows the same associated-device scope in the help dialog', async () => {

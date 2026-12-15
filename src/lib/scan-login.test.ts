@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createScanLoginController, type ScanLoginApi, type ScanLoginState } from './scan-login'
 import type { ScanLoginTicket, ScanLoginTicketStatus, Session } from '../types'
 
-const ticket = (id = 'a'.repeat(32), expiresAt = '2026-10-11T12:05:00Z'): ScanLoginTicket => ({ ticketId: id, qrText: `qr-${id}`, expiresAt })
+const ticket = (id = 'a'.repeat(32), expiresAt = '2026-10-11T12:05:00Z'): ScanLoginTicket => ({ ticketId: id, qrImage: 'data:image/png;base64,AAAA', confirmationCode: '012345', origin: 'https://c.4mr.cn', expiresAt })
 const pending: ScanLoginTicketStatus = { status: 'pending', expiresAt: ticket().expiresAt }
 const approved: ScanLoginTicketStatus = { ...pending, status: 'approved' }
 const session: Session = { user: { username: '管理员' }, csrfToken: 'rotated' }
@@ -45,6 +45,47 @@ describe('scan login lifecycle', () => {
     expect(api.get).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(api.get).toHaveBeenCalledTimes(2)
+    controller.dispose()
+  })
+
+  it('keeps the source and six digits visible after scanning until explicit confirmation', async () => {
+    const { api, states, controller } = setup()
+    const scanned = { ...pending, status: 'scanned' } as const
+    api.get.mockResolvedValueOnce(scanned).mockResolvedValueOnce(scanned).mockResolvedValueOnce(approved)
+    await controller.refresh()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(states.at(-1)).toMatchObject({ phase: 'scanned', ticket: { confirmationCode: '012345', origin: 'https://c.4mr.cn' } })
+    expect(api.consume).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(api.consume).toHaveBeenCalledExactlyOnceWith(ticket().ticketId)
+    expect(states.at(-1)?.phase).toBe('consumed')
+    controller.dispose()
+  })
+
+  it('honors earlier expiry during confirmation, even if the next poll stalls', async () => {
+    const { api, states, controller } = setup()
+    const late = deferred<ScanLoginTicketStatus>()
+    api.get.mockResolvedValueOnce({ status: 'scanned', expiresAt: '2026-10-11T12:00:05Z' }).mockReturnValueOnce(late.promise)
+    await controller.refresh()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(states.at(-1)?.phase).toBe('expired')
+    late.resolve(approved)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.consume).not.toHaveBeenCalled()
+    controller.dispose()
+  })
+
+  it('retires an unreadable image without cancelling a refreshed ticket', async () => {
+    const { api, states, controller } = setup()
+    await controller.refresh()
+    controller.imageFailed(ticket().ticketId)
+    expect(states.at(-1)).toMatchObject({ phase: 'error', ticket: null })
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith(ticket().ticketId)
+    api.create.mockResolvedValueOnce(ticket('d'.repeat(32)))
+    await controller.refresh()
+    controller.imageFailed(ticket().ticketId)
+    expect(states.at(-1)?.phase).toBe('pending')
+    expect(api.cancel).toHaveBeenCalledTimes(1)
     controller.dispose()
   })
 
@@ -121,7 +162,7 @@ describe('scan login lifecycle', () => {
     expect(api.cancel).not.toHaveBeenCalled()
   })
 
-  it('keeps the cookie-changing consume lock even if disposed, then ignores its Session', async () => {
+  it('keeps the session-changing consume lock even if disposed, then ignores its Session', async () => {
     const { api, onSession, onConsumeBusy, controller } = setup()
     const consuming = deferred<Session>()
     api.get.mockResolvedValueOnce(approved)
@@ -192,7 +233,7 @@ describe('scan login lifecycle', () => {
     api.consume.mockRejectedValueOnce(new TypeError('response lost'))
     await controller.refresh()
     await vi.advanceTimersByTimeAsync(2000)
-    expect(states.at(-1)).toMatchObject({ phase: 'error', error: expect.stringContaining('刷新二维码') })
+    expect(states.at(-1)).toMatchObject({ phase: 'error', error: expect.stringContaining('刷新小程序码') })
     expect(onConsumeBusy).toHaveBeenLastCalledWith(false)
     const replacement = ticket('d'.repeat(32))
     api.create.mockResolvedValueOnce(replacement)

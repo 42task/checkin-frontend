@@ -1,72 +1,84 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AlertCircle, LoaderCircle, QrCode, RefreshCw } from 'lucide-vue-next'
-import QRCode from 'qrcode'
+import { AlertCircle, LoaderCircle, QrCode, RefreshCw, Smartphone } from 'lucide-vue-next'
 import type { Session } from '../types'
 import { cancelScanLoginTicket, consumeScanLoginTicket, createScanLoginTicket, getScanLoginTicket } from '../lib/api'
 import { createScanLoginController, type ScanLoginState } from '../lib/scan-login'
 
 const emit = defineEmits<{ authenticated: [session: Session]; busy: [value: boolean] }>()
 const state = ref<ScanLoginState>({ phase: 'idle', ticket: null, error: '' })
-const qrImage = ref('')
-const qrError = ref('')
-let imageVersion = 0
 const controller = createScanLoginController({
   api: {
-    create: () => createScanLoginTicket(),
-    get: id => getScanLoginTicket(id),
-    consume: id => consumeScanLoginTicket(id),
-    cancel: id => cancelScanLoginTicket(id),
+    create: createScanLoginTicket,
+    get: getScanLoginTicket,
+    consume: consumeScanLoginTicket,
+    cancel: cancelScanLoginTicket,
   },
   onState: value => { state.value = value },
   onSession: session => emit('authenticated', session),
   onConsumeBusy: busy => emit('busy', busy),
 })
-const changingSession = computed(() => state.value.phase === 'consuming')
-const creating = computed(() => ['idle', 'creating'].includes(state.value.phase))
+const busy = computed(() => ['idle', 'creating', 'consuming'].includes(state.value.phase))
+const activeTicket = computed(() => ['pending', 'scanned'].includes(state.value.phase) ? state.value.ticket : null)
 const message = computed(() => ({
-  idle: '正在准备二维码…', creating: '正在生成二维码…', pending: '等待小程序扫码确认',
-  consuming: '已确认，正在安全登录…',
-  expired: '二维码已过期，请刷新', cancelled: '二维码已取消，请刷新',
-  consumed: '二维码已使用', error: '扫码登录暂时不可用',
+  idle: '正在准备小程序码…', creating: '正在生成小程序码…', pending: '等待微信扫码',
+  scanned: '已扫码，请在手机上核对并确认', consuming: '手机已确认，正在登录…',
+  expired: '小程序码已过期，请刷新', cancelled: '本次登录已取消，请刷新',
+  consumed: '小程序码已使用', error: '扫码登录暂时不可用',
 })[state.value.phase])
-watch(() => state.value.ticket?.qrText, async text => {
-  const version = ++imageVersion
-  qrImage.value = ''
-  qrError.value = ''
-  if (!text) return
-  try {
-    const result = await QRCode.toDataURL(text, { width: 240, margin: 3, errorCorrectionLevel: 'M', color: { dark: '#14241b', light: '#ffffff' } })
-    if (version === imageVersion) qrImage.value = result
-  } catch {
-    if (version === imageVersion) qrError.value = '无法绘制二维码，请刷新后重试。'
+const countdown = ref('')
+watch(activeTicket, (ticket, _, onCleanup) => {
+  if (!ticket) return
+  const expires = Date.parse(ticket.expiresAt)
+  function tick() {
+    const seconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000))
+    countdown.value = [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':')
   }
+  tick()
+  const timer = setInterval(tick, 1000)
+  onCleanup(() => clearInterval(timer))
 })
-function stop() { imageVersion++; controller.dispose() }
-defineExpose({ stop })
+function imageError(event: Event) {
+  controller.imageFailed((event.target as HTMLImageElement).dataset.ticket || '')
+}
 onMounted(() => { void controller.refresh() })
-onBeforeUnmount(stop)
+onBeforeUnmount(controller.dispose)
 </script>
 
 <template>
-  <section class="scan-login" aria-label="微信小程序扫码登录" :aria-busy="changingSession || creating">
+  <section class="scan-login" aria-label="微信小程序扫码登录" :aria-busy="busy">
     <div class="scan-code-frame">
-      <img v-if="qrImage && state.phase === 'pending' && !qrError" :src="qrImage" width="240" height="240" alt="微信小程序扫码登录二维码" />
-      <div v-else class="scan-placeholder" role="status">
-        <LoaderCircle v-if="creating || changingSession" :size="30" class="spin" />
-        <QrCode v-else :size="40" :stroke-width="1.4" />
-        <span>{{ message }}</span>
-      </div>
+      <img v-if="activeTicket && state.phase === 'pending'" :key="activeTicket.ticketId"
+           :src="activeTicket.qrImage" :data-ticket="activeTicket.ticketId" width="222" height="222"
+           alt="不加班管理后台登录小程序码" @error="imageError" />
+      <LoaderCircle v-else-if="busy" :size="30" class="spin" />
+      <Smartphone v-else-if="state.phase === 'scanned'" :size="64" :stroke-width="1.3" />
+      <QrCode v-else :size="54" :stroke-width="1.4" />
     </div>
-    <p class="scan-status" role="status">{{ message }}</p>
-    <p class="scan-instructions">打开「不加班」微信小程序<br />进入 <strong>我的 → 扫码登录设备后台</strong><br />扫描二维码后，在小程序内确认登录。</p>
-    <p class="scan-expiry">登录后仅可管理当前微信账号关联的设备。</p>
-    <p v-if="state.phase === 'pending'" class="scan-expiry">二维码有效期 5 分钟，请使用自己的微信账号确认。</p>
-    <p v-if="state.error || qrError" class="form-error" role="alert"><AlertCircle :size="16" />{{ state.error || qrError }}</p>
-    <button type="button" class="button secondary scan-refresh" :disabled="creating || changingSession" @click="controller.refresh"><RefreshCw :size="15" />刷新二维码</button>
+    <p role="status" class="scan-status">{{ message }}</p>
+    <div v-if="activeTicket" class="verification">
+      <p class="scan-source">登录来源 <strong>{{ activeTicket.origin }}</strong></p>
+      <p class="scan-code" aria-label="六位确认码">{{ activeTicket.confirmationCode }}</p>
+      <p>请核对手机上的六位确认码</p>
+    </div>
+    <p v-if="state.error" class="form-error" role="alert"><AlertCircle :size="16" />{{ state.error }}</p>
+    <div class="scan-actions">
+      <span v-if="activeTicket" role="timer">{{ countdown }} 后失效</span>
+      <button type="button" class="button secondary scan-refresh" :disabled="busy" @click="controller.refresh"><RefreshCw :size="15" />刷新小程序码</button>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.scan-login{text-align:center}.scan-code-frame{width:242px;height:242px;max-width:100%;margin:0 auto;border:1px solid #e3e9e1;border-radius:12px;background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center}.scan-code-frame img{width:240px;height:240px;max-width:100%;object-fit:contain}.scan-placeholder{display:flex;flex-direction:column;align-items:center;gap:17px;color:#69816d;font-size:12px;padding:20px;line-height:1.7}.scan-status{font-size:12px;color:#4c6653;margin:15px 0 12px}.scan-instructions{font-size:12px;line-height:1.9;color:#77857a}.scan-instructions strong{font-weight:500;color:#405d47}.scan-expiry{font-size:10px;line-height:1.7;color:#8b968e;margin-top:9px}.scan-refresh{margin:17px auto 0;font-size:11px;min-height:34px;justify-content:center}.scan-login .form-error{text-align:left;justify-content:center}.scan-code-frame:has(img){background:white}@media(max-width:380px){.scan-code-frame{width:220px;height:220px}.scan-code-frame img{width:218px;height:218px}}
+.scan-login { text-align: center; font-size: 13px; color: #566a5d }
+.scan-code-frame { width: min(242px, 100%); aspect-ratio: 1; margin: 0 auto; padding: 9px; border: 1px solid #dce6de; border-radius: 16px; background: #fff; display: grid; place-items: center; color: #07813f }
+.scan-code-frame img { width: 100%; height: auto; object-fit: contain }
+.scan-status { color: #25653e; font-weight: 500; font-size: 14px; margin: 15px auto }
+.verification { background: #eaf6ee; border: 1px solid #d5e8da; padding: 14px 8px; border-radius: 12px; font-size: 12px }
+.scan-source strong { color: #263e30; margin-inline-start: 5px; font-size: 13px }
+.scan-code { font: 600 34px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .18em; padding-left: .18em; color: #123d26; margin-block: 5px }
+.scan-actions { display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 16px; font-variant-numeric: tabular-nums; font-size: 12px; flex-wrap: wrap }
+.scan-refresh { font-size: 12px; min-height: 38px; justify-content: center }
+.scan-login .form-error { text-align: left; justify-content: center; overflow-wrap: anywhere }
+@media (max-height: 760px) { .scan-code-frame { width: min(208px, 100%) } }
 </style>

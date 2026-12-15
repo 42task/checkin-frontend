@@ -1,30 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref } from 'vue'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Monitor, ShieldCheck, UserRound, LoaderCircle, AlertCircle } from 'lucide-vue-next'
 import ScanLogin from './ScanLogin.vue'
 import type { Session } from '../types'
 const props = defineProps<{ busy: boolean; disabled?: boolean; error: string; demo: boolean; scanLoginEnabled?: boolean }>()
-const emit = defineEmits<{ login: [username: string, password: string]; authenticated: [session: Session]; 'scan-busy': [busy: boolean] }>()
+const emit = defineEmits<{ login: [username: string, password: string]; authenticated: [session: Session]; 'scan-busy': [busy: boolean]; retry: [] }>()
 const username = ref('dirui')
 const password = ref('')
 const visible = ref(false)
-const scan = ref<InstanceType<typeof ScanLogin>>()
-const scanBusy = ref(false)
-const canScan = computed(() => props.scanLoginEnabled === true && !props.demo)
-const mode = ref<'scan' | 'password'>(canScan.value ? 'scan' : 'password')
-watch(canScan, () => { if (!scanBusy.value) mode.value = canScan.value ? 'scan' : 'password' })
 const baseUrl = import.meta.env.BASE_URL
 function submit() {
-  if (!props.busy && !props.disabled && !scanBusy.value && username.value.trim() && password.value) emit('login', username.value.trim(), password.value)
+  if (props.demo && !props.busy && !props.disabled && username.value.trim() && password.value) emit('login', username.value.trim(), password.value)
 }
-function setScanBusy(busy: boolean) { scanBusy.value = busy; emit('scan-busy', busy) }
-function stopScan() { if (!scanBusy.value) scan.value?.stop() }
-function chooseMode(next: 'scan' | 'password') {
-  if (props.busy || props.disabled || scanBusy.value || next === mode.value) return
-  stopScan()
-  mode.value = next
-}
-defineExpose({ stopScan })
 </script>
 
 <template>
@@ -47,25 +34,28 @@ defineExpose({ stopScan })
     </section>
     <section class="login-form-side">
       <span class="login-version">设备管理中心 <span>v1.0</span></span>
-      <div class="login-form-wrap">
-        <div class="login-lock"><LockKeyhole :size="24" :stroke-width="1.6" /></div>
-        <h2>登录管理后台</h2><p class="login-description">查看设备列表与游戏场景配置。</p>
+      <div class="login-form-wrap" :class="{ 'scan-only': !demo }">
+        <div v-if="demo" class="login-lock"><LockKeyhole :size="24" :stroke-width="1.6" /></div>
+        <h2>登录管理后台</h2>
+        <p class="login-description">{{ demo ? '查看设备列表与游戏场景配置。' : '用微信扫描「不加班」小程序码，核对六位数字后在手机上确认登录。' }}</p>
         <slot name="environment" />
-        <div v-if="canScan" class="login-modes" aria-label="登录方式">
-          <button type="button" :aria-pressed="mode === 'scan'" :disabled="busy || disabled || scanBusy" @click="chooseMode('scan')">微信扫码登录</button>
-          <button type="button" :aria-pressed="mode === 'password'" :disabled="busy || disabled || scanBusy" @click="chooseMode('password')">账号密码登录</button>
-        </div>
-        <ScanLogin v-if="canScan && mode === 'scan' && !busy && !disabled" ref="scan" @authenticated="session => emit('authenticated', session)" @busy="setScanBusy" />
-        <p v-if="mode === 'scan' && error" class="form-error" role="alert"><AlertCircle :size="16" />{{ error }}</p>
-        <form v-if="mode === 'password'" @submit.prevent="submit">
+        <template v-if="!demo">
+          <p v-if="busy" class="scan-loading" role="status"><LoaderCircle class="spin" :size="18" />正在连接登录服务…</p>
+          <template v-else-if="!disabled">
+            <ScanLogin v-if="scanLoginEnabled" @authenticated="session => emit('authenticated', session)" @busy="value => emit('scan-busy', value)" />
+            <p v-if="error || !scanLoginEnabled" class="form-error" role="alert"><AlertCircle :size="16" />{{ error || '扫码登录尚未启用，请联系管理员检查配置。' }}</p>
+            <button v-if="!scanLoginEnabled" class="button secondary" type="button" @click="emit('retry')">重新连接</button>
+          </template>
+        </template>
+        <form v-else @submit.prevent="submit">
           <label for="username">用户名</label>
           <div class="input-with-icon"><UserRound :size="18" /><input id="username" v-model="username" name="username" autocomplete="username" required :disabled="busy || disabled" placeholder="输入用户名" /></div>
           <label for="password">密码</label>
-          <div class="input-with-icon"><LockKeyhole :size="18" /><input id="password" v-model="password" :type="visible ? 'text' : 'password'" name="password" autocomplete="current-password" required :disabled="busy || disabled || scanBusy" placeholder="输入登录密码" /><button class="icon-button password-toggle" :disabled="busy || disabled || scanBusy" type="button" :aria-label="visible ? '隐藏密码' : '显示密码'" @click="visible = !visible"><EyeOff v-if="visible" :size="18" /><Eye v-else :size="18" /></button></div>
+          <div class="input-with-icon"><LockKeyhole :size="18" /><input id="password" v-model="password" :type="visible ? 'text' : 'password'" name="password" autocomplete="current-password" required :disabled="busy || disabled" placeholder="输入登录密码" /><button class="icon-button password-toggle" :disabled="busy || disabled" type="button" :aria-label="visible ? '隐藏密码' : '显示密码'" @click="visible = !visible"><EyeOff v-if="visible" :size="18" /><Eye v-else :size="18" /></button></div>
           <p v-if="error" class="form-error" role="alert"><AlertCircle :size="16" />{{ error }}</p>
           <button type="submit" class="button primary login-submit" :disabled="busy || disabled || !username.trim() || !password"><LoaderCircle v-if="busy" :size="18" class="spin" /><span>{{ busy ? '正在登录…' : '登录管理后台' }}</span><ArrowRight v-if="!busy" :size="18" /></button>
         </form>
-        <p class="login-security"><ShieldCheck :size="15" />{{ mode === 'scan' ? '微信扫码仅可管理自己关联的设备' : '管理员账号可管理全部设备' }}</p>
+        <p class="login-security"><ShieldCheck :size="15" />{{ !demo ? '仅 root 和 manager 可扫码登录设备管理后台' : '演示账号仅可管理样例设备' }}</p>
         <div v-if="demo" class="login-demo"><span class="status-dot amber"></span>本地演示环境 · 使用已分配的账号登录</div>
       </div>
       <footer class="login-footer"><span>© {{ new Date().getFullYear() }} 不加班</span><span>设备管理</span></footer>
@@ -74,5 +64,10 @@ defineExpose({ stopScan })
 </template>
 
 <style scoped>
-.login-modes{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #e0e6df;margin:0 0 22px;gap:18px}.login-modes button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 0 13px;color:#89938b;font-size:12px;cursor:pointer}.login-modes button[aria-pressed=true]{color:#376946;border-bottom-color:#5a8566}.login-modes button:disabled{opacity:.6;cursor:wait}.login-modes button:focus-visible{outline:2px solid #679174;outline-offset:3px}
+.scan-only { text-align: center; padding-block: 20px }
+.scan-only .login-description { max-width: 26em; margin: 10px auto 20px; line-height: 1.75; text-wrap: balance }
+.scan-only .login-security { margin-top: 16px; color: #61726a }
+.scan-only .form-error, .scan-loading { justify-content: center; margin-bottom: 16px; text-align: left }
+.scan-loading { display: flex; align-items: center; gap: 8px; color: #526056; font-size: 14px }
+@media (max-width: 420px) { .scan-only h2 { font-size: 25px } }
 </style>

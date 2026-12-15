@@ -1,65 +1,43 @@
 # 设备管理 API
 
-Vue 3 管理端部署在 `c.4mr.cn`，浏览器统一通过同源 `/api/admin-api/` 访问 Nginx，用户无需选择后端。代理参考 `gdgeek/vue3.7dgame.com` 的编号上游、`split_clients` 和 `map` 方法自动分配请求。正式上游保留 B0 `https://x.b0.01xr.com` 和 B1 `https://x.b1.01xr.com`，两端校验同一 JWT，并共享管理登录的 Redis 令牌记录。设备来自现有 v2 `device` 表，设备游戏映射到 `setup.scene_id`，游戏列表来自各后端配置的 Y1 `/v1/server/checkin?expand=verse_id,name`。同一 `proxy` 网络内设置 `SCENE_SERVER_BASE_URL=http://y1-p:8080/`，由 PHP 自动拼接 `/v1/server`。
+Vue 3 管理端部署在 `c.4mr.cn`，浏览器统一通过同源 `/api/admin-api/` 访问 Nginx，用户无需选择后端。代理参考 `gdgeek/vue3.7dgame.com` 的编号上游、`split_clients` 和 `map` 方法自动分配请求。正式上游保留 B0 `https://x.b0.01xr.com` 和 B1 `https://x.b1.01xr.com`，两端校验同一 JWT，并共享管理登录的 Redis 令牌记录。设备来自现有 v2 `device` 表，设备游戏映射到 `setup.scene_id`，游戏列表来自各后端配置的 Y1 `/v1/server/checkin?expand=verse_id,name`。同一 `proxy` 网络内设置 `SCENE_SERVER_BASE_URL=http://y1-p:8080/`，由后端自动拼接 `/v1/server`。
 
 ## 登录与配置
 
-默认管理员用户名为 `dirui`。初始密码采用用户提供的密码，末尾为半角波浪号 `~`，代码只保存其 `password_hash` 散列。可通过服务器环境变量覆盖：
+生产管理端只允许微信小程序扫码。仅微信 root 和 manager 可登录，普通用户无管理权限。首次切换前请确保已有可用的微信 root 账号。浏览器中的账号密码表单仅在本地 `npm run dev` 演示模式提供。
 
-- `ADMIN_USERNAME`：管理员用户名。
-- `ADMIN_PASSWORD_HASH`：PHP `password_hash()` 生成的密码散列，不能设置成明文密码。
+管理令牌采用独立的 `game-admin` 身份域。所有后端节点需要共享 ES256 签名验证材料、issuer、扫码票据库和管理令牌 Redis。配置项为 `ADMIN_JWT_KEY`、`ADMIN_JWT_PUB_KEY`、`ADMIN_AUTH_ISSUER` 与 `ADMIN_AUTH_REDIS_*`，只在后端设置。微信小程序和管理端各用自己的 Bearer，权限由后端实时核验。
 
-PHP 可从标准输入读取新密码并输出散列：
-
-```sh
-php -r 'echo password_hash(rtrim(fgets(STDIN), "\r\n"), PASSWORD_DEFAULT), PHP_EOL;'
-```
-
-把得到的完整散列作为 `ADMIN_PASSWORD_HASH` 设置在服务器环境中。Shell 中设置包含 `$` 的散列时应使用单引号，防止变量替换。
-
-管理 JWT 的 `ADMIN_JWT_KEY` / `ADMIN_JWT_PUB_KEY` 默认读取同机主后端的 `/var/www/.ssh/jwt-key.pem` 和 `/var/www/.ssh/jwt-key-pub.pem`，算法为 ES256。现有 game 的业务 `JWT_KEY` 仍引用原 `ecc-private-key.pem`，算法配置也保持原状；不能将这份旧私钥与主后端公钥误配。两个节点须挂载同一组克隆的主后端私钥和对应公钥，不重新生成密钥。
-
-管理 API 沿用主后端的 ES256 与克隆密钥文件，采用独立 `game-admin` 身份域的 Bearer JWT，不使用 PHP Session 或 CSRF Cookie。密码登录签发 `admin` 身份，微信扫码签发 `device_manager` 身份；不接受客户端提供的角色。访问令牌最长三小时，刷新令牌最多维持原有八小时总登录期限，刷新不会无限延长登录。所有请求使用 `Authorization: Bearer <accessToken>`。管理令牌不能作为原 v1/v2 微信或玩家令牌使用；这些业务令牌也不能作为后台管理员令牌。
-
-参考主后端 `api.7dgame.com` 的 `IdentityService` / `SessionService` 和前端 `authClient`，登录返回 Access Token 与 Refresh Token，前端持久化并在到期前刷新。game 保留立即退出失效语义：Redis 只保存刷新令牌散列和随机登录 ID，刷新通过 Lua 原子轮换，退出删除登录记录，已签发的该次访问令牌也立即失效。每次授权核对签名、时间、issuer、audience、身份域及有效登录记录，并实时核对微信用户是否仍存在。
-
-同一客户端 IP 在共享 Redis 的 1 分钟窗口内最多允许五次密码登录尝试，成功登录会清除计数；超过额度时返回 HTTP 429 和 `Retry-After`。限流桶包含窗口长度，旧 15 分钟策略的计数不会延续到新窗口。密码登录计数由 Redis 原子更新，场景短缓存与原扫码节流继续使用 `api/runtime` 文件缓存。令牌存储使用独立 `adminAuthRedis` 组件；`ADMIN_AUTH_REDIS_HOST`、`ADMIN_AUTH_REDIS_PORT`、`ADMIN_AUTH_REDIS_DB`、`ADMIN_AUTH_REDIS_PASSWORD` 指定双节点共同可达的 Redis，未覆盖的项回退对应 `REDIS_*`。不能让一个节点指向仅本机可见的 `redis` 别名。本部署与同机主后端一样，认证 Redis 指向 `10.206.16.15:6379` 的 DB 0，使用独立 `game:admin:auth:` 与 issuer 命名空间；业务 `REDIS_DB=3` 等配置保持不变。令牌记录为短期状态，Redis 重启或清理后需要重新登录。存储故障返回通用 503，不降级为其他身份。
+管理端在一次性消费已批准的票据后收到 JWT 登录包，持久化并在到期前轮换刷新令牌。访问令牌最长三小时，整个登录会话最长八小时。退出时服务端撤销本次会话。用户身份失效后，前端重新请求匿名会话获取扫码能力。
 
 ## 微信小程序扫码登录
 
-网页二维码由“不加班”小程序内部扫描：打开小程序“我的”页，点击“扫码登录设备后台”，扫描网页二维码并确认目标站点。此入口不依赖微信开放平台 PC OAuth；普通微信“扫一扫”不会直接打开本次确认页。密码登录继续可用。
+1. 用微信扫描管理页上的「不加班」小程序码，进入 `pages/auth/confirm`。小程序只从 `scene` 解析本次请求的随机值。
+2. 微信身份核验通过后，网页显示已扫码。对照电脑与手机的登录来源和六位数字，保留开头的零。只有本人发起且两端信息一致时才在手机上确认，否则取消。
+3. 只有创建登录请求的浏览器能在手机确认后换取登录凭证。刷新小程序码会取消旧请求，已取消、已消费或已过期的请求不能登录。票据五分钟有效。
 
-每个正式 Yii 后端分别配置：
+所有正式 Node 后端应使用相同配置。先发布包含确认页的小程序，确认后端支持新接口，再切换 Web 管理端。小程序请求应能通过 `https://c.4mr.cn/api/v2` 到达同一套后端。旧自定义二维码与直接批准接口已停用。
 
-| 变量 | 含义 |
+| 后端变量 | 含义 |
 | --- | --- |
-| `ADMIN_SCAN_LOGIN_ORIGIN` | 统一管理站点的规范 HTTPS origin，本部署两端均为 `https://c.4mr.cn`；不包含路径、查询或用户凭据 |
+| `ADMIN_SCAN_LOGIN_ORIGIN` | 正式来源为 `https://c.4mr.cn`，前端和小程序均校验此值 |
+| `WECHAT_APP_ID`、`WECHAT_APP_SECRET` | 「不加班」主小程序凭据，只配置在服务端 |
+| `ADMIN_LOGIN_ENV_VERSION` | 默认 `release`，联调可显式使用 `trial`、`develop`，扫码者需相应版本权限 |
 
-未配置有效的规范 origin 时扫码登录关闭，`GET /admin-api/session` 的 `scanLoginEnabled` 为 false。**只有网页账号密码登录是全量管理员**，默认账号为 `dirui`；微信扫码固定返回 `role: device_manager`，只能读取及修改 `control.user_id` 关联的设备。微信用户的 `manager`、`root` 角色不能提升此权限。无关联设备可登录但返回空列表，撤销关联后下一次读写立即失去该设备权限，删除微信用户后会话失效。不设置微信管理员名单或配置界面。
-
-首次部署扫码功能前执行迁移 `m261011_120000_create_admin_scan_login_ticket_table`。先用 `php yii migrate/new` 核对待执行清单，并按既有数据库备份及发布流程执行 `php yii migrate --interactive=0`。共库节点只需迁移一次；自动代理的全部节点应使用相同的 `bujiaban-mp` AppID、JWT 签名验证材料、认证设置和规范扫码 origin。本部署规范 origin 为 `https://c.4mr.cn`，票据由共享数据库保存，创建浏览器凭据独立于登录令牌，由下面的随机 owner proof 绑定。
-
-扫码版本的后端发布范围包括新增票据服务、迁移和 `v2/WebLoginController`，以及管理路由、`AdminAuthService`、v1 模块身份入口、v1/v2 User 与刷新控制器的认证修复；这些文件按同一版本发布，保持签发和认证的身份来源规则一致。Web 和独立小程序仓库分别构建发布。
-
-登录票据有效期五分钟，数据库只保存批准 secret 和浏览器 owner proof 的散列，并绑定规范 origin。浏览器用 CSPRNG 生成独立 64 位十六进制 `X-Admin-Scan-Owner`，放在当前标签页 sessionStorage；创建、状态、消费、取消以及密码登录、退出时发送该请求头。owner proof 不进入二维码、URL 或日志；二维码中仍只有原批准 secret 和 origin，小程序批准协议保持兼容。共享 Redis owner 锁与数据库条件更新保护票据替换及一次性消费；锁租约为 120 秒，事务提交前原子核对并续租，丢锁时回滚。状态轮询和小程序批准不建立网页登录身份。
-
-浏览器显式消费已批准票据后收到 JWT 登录包。刷新二维码、取消、密码登录成功和退出会取消该 owner 的未完成票据。若消费已执行但响应丢失，客户端不重放消费，也不能借旧 Cookie 找回新令牌；页面允许明确刷新二维码重新扫码。已过期、已取消、已消费状态保留确定的返回，票据过期后不能消费。
+浏览器以安全随机数生成 64 位十六进制 `X-Admin-Scan-Owner`，存放在当前标签页的 sessionStorage。票据创建、状态、消费、取消和退出操作发送该请求头。扫码接口不带管理令牌、密码或 Cookie，owner proof 不放入小程序码、URL 或日志。小程序码图片及六位数字仅在当前登录页展示，刷新与取消后隐藏。网页仅在收到已批准状态时消费一次，消费响应丢失后需刷新小程序码重新登录。
 
 | 方法 | 路径 | 凭据与返回 |
 | --- | --- | --- |
-| POST | `/admin-api/scan-login/tickets` | 浏览器 owner proof；返回 `{ticketId, qrText, expiresAt}` |
-| GET | `/admin-api/scan-login/tickets/<id>` | 创建浏览器 owner proof；返回 `{status, expiresAt}` |
-| POST | `/admin-api/scan-login/tickets/<id>/consume` | 创建浏览器 owner proof；返回 `{user, token, authMode}` |
-| POST | `/admin-api/scan-login/tickets/<id>/cancel` | 创建浏览器 owner proof；返回 `{status, expiresAt}`，保留已过期或已消费的终态 |
-| POST | `/v2/web-login/tickets/<id>/approve` | 目标后端 Bearer + `{secret}`；有效微信用户批准自己的设备管理登录，沿用 v2 业务响应包装 |
+| POST | `/admin-api/scan-login/tickets` | 浏览器 owner proof，返回 `{ticketId, qrImage, origin, confirmationCode, expiresAt}` |
+| GET | `/admin-api/scan-login/tickets/<id>` | 创建浏览器 owner proof，返回 `{status, expiresAt}` |
+| POST | `/admin-api/scan-login/tickets/<id>/consume` | 创建浏览器 owner proof，返回 `{user, token, authMode}` |
+| POST | `/admin-api/scan-login/tickets/<id>/cancel` | 创建浏览器 owner proof，返回 `{status, expiresAt}` |
+| POST | `/v2/web-login/scan` | 微信 Bearer 与 `{scene}`，返回 `data` 内的 `{status, origin, confirmationCode, expiresAt}` |
+| POST | `/v2/web-login/confirm` | 同一微信账号的 Bearer 与 `{scene, approved, confirmationCode}`，返回 `data` 内的 `{status, expiresAt}` |
 
-`expiresAt`、`expires` 和 `refreshExpires` 均为 ISO 8601 时间。票据状态为 `pending`、`approved`、`consumed`、`cancelled` 或 `expired`。消费期间阻止切换登录方式，令牌代际检查防止迟到的登录、刷新或错误响应覆盖新的认证状态。
+`qrImage` 为微信生成的 PNG 或 JPEG 图片的 Base64 data URL，`confirmationCode` 为六位数字字符串。时间均为 ISO 8601。票据状态依次为 `pending`、`scanned`、`approved`、`consumed`，也可能进入 `cancelled` 或 `expired`。扫码、状态查询、数字核对都不会自行批准登录。未启用扫码时，`GET /admin-api/session` 返回 `scanLoginEnabled: false`，网页提示检查配置并提供重新连接按钮。
 
-登录响应的 `user` 为 `{username, role}`：密码登录的 `role` 为 `admin`，扫码登录为 `device_manager`。权限由服务端有效登录记录和实时身份派生；设备范围在服务层按 `control.user_id` 执行，页面隐藏不能替代鉴权。只有密码登录的全量管理员可以删除设备，扫码设备管理员对自己管理的设备也没有删除权限。
-
-本次同时修复 v1/v2 刷新 Token 和身份查询对签名、有效期的验证。两套身份共用签名密钥，现通过签名内的 `identityDomain` 区分 `v1-player` 与 `v2-user`，防止不同用户表中的同一数字 ID 相互冒用。**发布后，旧的无身份来源标记的 v1/v2 Token 将失效，用户需要重新登录**；刷新接口不能将旧 Token 或其他身份域转换成管理员凭据。v1 刷新接口同时停止记录包含 Token 的请求内容。微信登录没有 unionid 时仅允许按微信服务端返回的 openid 匹配已有用户，无法匹配时明确失败；不接受客户端自报微信身份。
-
-微信 Bearer 对原 `/v2/devices` 的列表、详情、管理列表和更新，以及 `/v2/setups` 的 CRUD，同样按实时 `control.user_id` 限制。Setup 更新禁止重绑 `device_id`。设备创建、删除、assign/unassign 和 Root/Manager 分配入口一律拒绝微信身份，包括 root；小程序已移除相关全局管理入口。v2 不接受网页管理员 JWT 代替微信 Bearer。
+登录响应的 `user` 包含 `username`、`role`。微信 root 的角色为 `admin`，可管理和删除全部设备。微信 manager 的角色为 `device_manager`，仅可管理 `control.user_id` 关联的设备且无法删除设备。前端也兼容 `root` 和 `manager` 角色。具体设备权限由后端实时核验。
 
 ## 接口
 
@@ -68,12 +46,11 @@ php -r 'echo password_hash(rtrim(fgets(STDIN), "\r\n"), PASSWORD_DEFAULT), PHP_E
 | 方法 | 路径 | 请求 | 返回 |
 | --- | --- | --- | --- |
 | GET | `/admin-api/session` | 可选 Bearer | `{user: {username, role} \| null, scanLoginEnabled, authMode:"jwt"}` |
-| POST | `/admin-api/login` | `{username: string, password: string}` | `{user, token, authMode:"jwt"}` |
 | POST | `/admin-api/refresh` | `{refreshToken: string}` | `{user, token, authMode:"jwt"}` |
 | POST | `/admin-api/logout` | `{refreshToken: string}` | `{user: null, authMode:"jwt"}` |
 | GET | `/admin-api/devices` | 必须登录 | 设备数组 |
 | GET | `/admin-api/devices/<id>/image-previews` | 必须登录并有该设备管理权限 | `{previews:[{source,url,expiresAt}]}` |
-| DELETE | `/admin-api/devices/<id>` | 必须为密码登录的全量管理员，无请求体 | `{id: number, deleted: true}` |
+| DELETE | `/admin-api/devices/<id>` | 必须为平台管理员，无请求体 | `{id: number, deleted: true}` |
 | GET | `/admin-api/games` | 必须登录 | 游戏数组 |
 | PUT | `/admin-api/devices/<id>/game` | `{gameId: number}`，必须登录 | 更新后的单个设备 |
 | PUT | `/admin-api/devices/<id>/configuration` | `{gameId?: number, title?: string, slogans?: string[], pictures?: string[], thumbs?: string[]}`，必须登录 | 更新后的单个设备 |
@@ -135,7 +112,7 @@ Y1 目录通过配置的服务地址及明确的 `page` / `pageSize=15` 参数�
 | 状态码 | 含义 |
 | --- | --- |
 | 400 | owner proof 或 JSON 格式错误 |
-| 401 | 未登录、登录已过期、用户名或密码错误 |
+| 401 | 未登录、登录已过期 |
 | 403 | 当前身份无权删除设备 |
 | 404 | 设备不存在或路由不存在 |
 | 405 | 请求方法不允许 |
