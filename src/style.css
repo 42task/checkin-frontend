@@ -236,3 +236,27 @@ td{border-color:#ececec}tbody tr:hover{background:#fafcfb}
 /* Keep both complete device timestamps readable. */
 .date-cell{white-space:nowrap}
 @media(min-width:761px){.table-scroll table{min-width:1050px}}
+
+/* Keep the address and its estimated region together on desktop and mobile. */
+.table-scroll td.ip-cell {
+  max-width: 17em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ip-location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: #555;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+.ip-location svg { flex: none; }
+@media (max-width: 760px) {
+  .table-scroll td.ip-cell { grid-column: 1 / -1; max-width: 100%; }
+}
+@media (min-width: 761px) {
+  .table-scroll td.ip-cell { min-width: 158px; }
+}

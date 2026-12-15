@@ -5,7 +5,7 @@ const nameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'b
 export function filterDevices(devices: readonly Device[], filters: DeviceFilters): Device[] {
   const query = filters.search.trim().toLocaleLowerCase()
   return devices.filter((device) => {
-    const matchesSearch = !query || [device.name, device.uuid, device.ip, String(device.id)]
+    const matchesSearch = !query || [device.name, device.uuid, device.ip, device.ipLocation ?? '', String(device.id)]
       .some((value) => value.toLocaleLowerCase().includes(query))
     const matchesStatus = filters.status === 'all'
       || (filters.status === 'configured' && device.gameId !== null)

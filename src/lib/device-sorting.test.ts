@@ -6,7 +6,8 @@ import { createTestRenderer, testNode } from './test-renderer'
 
 const response = (body: unknown) => new Response(JSON.stringify(body))
 const devices: Device[] = Array.from({ length: 10 }, (_, index) => ({
-  id: index + 1, uuid: `device-${index + 1}`, name: `设备 ${index + 1}`, ip: '', status: 'unknown',
+  id: index + 1, uuid: `device-${index + 1}`, name: `设备 ${index + 1}`, status: 'unknown',
+  ...(index === 0 ? { ip: '120.24.78.68', ipLocation: '广东省 · 深圳市' } : { ip: '192.168.1.2' }),
   version: index + 1, createdAt: `2026-10-${String(10 - index).padStart(2, '0')} 12:00:00`,
   updatedAt: `2026-10-${String(index + 1).padStart(2, '0')} 12:00:00`,
   gameId: index % 2 ? 638 : null,
@@ -53,6 +54,16 @@ describe('device list sorting', () => {
       render: () => renderToString(createSSRApp({ ...App, setup: () => state })),
     }
   }
+
+  it('renders the region below the IP, supports city search and accepts older API rows', async () => {
+    const view = await workspace()
+    const html = await view.render()
+    expect(html).toMatch(/120\.24\.78\.68<\/span>.*?class="ip-location".*?广东省 · 深圳市/s)
+    expect(html).toContain('192.168.1.2')
+    expect(html.match(/class="ip-location"/g)).toHaveLength(1)
+    await view.set('search', ' 深圳 ')
+    expect(view.ids()).toEqual([1])
+  })
 
   it('defaults to newest creation time and renders a sort button on every data column', async () => {
     const view = await workspace()

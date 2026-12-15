@@ -6,6 +6,7 @@ export interface Device {
   version?: number
   name: string
   ip: string
+  ipLocation?: string
   status: DeviceStatus
   createdAt?: string
   updatedAt: string

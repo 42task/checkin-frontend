@@ -249,6 +249,7 @@ function isDevice(value: unknown): value is Device {
     && typeof value.name === 'string'
     && (value.title === undefined || typeof value.title === 'string')
     && typeof value.ip === 'string'
+    && (value.ipLocation === undefined || typeof value.ipLocation === 'string')
     && typeof value.status === 'string' && ['online', 'offline', 'unknown'].includes(value.status)
     && (value.createdAt === undefined || typeof value.createdAt === 'string')
     && typeof value.updatedAt === 'string'
