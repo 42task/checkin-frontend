@@ -14,10 +14,20 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Read commit time in Shanghai
+        id: version
+        shell: bash
+        run: |
+          version=$(TZ=Asia/Shanghai git show -s --format=%cd --date=format-local:%Y%m%d%H%M "$GITHUB_SHA")
+          [[ "$version" =~ ^[0-9]{12}$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Admin version $version (Asia/Shanghai)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -26,12 +36,16 @@ jobs:
       - run: npm test
       - run: npm run build -- --base=/
       - name: Build and check the production image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           docker build --platform linux/amd64 --build-arg GIT_COMMIT="$GITHUB_SHA" \
+            --build-arg ADMIN_VERSION="$VERSION" \
             -t "$IMAGE:sha-$GITHUB_SHA" .
           docker run --rm --network none --entrypoint cat "$IMAGE:sha-$GITHUB_SHA" \
-            /usr/share/nginx/html/admin-version.json | jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha'
+            /usr/share/nginx/html/admin-version.json |
+            jq -e --arg sha "$GITHUB_SHA" --arg version "$VERSION" '.gitCommit == $sha and .version == $version'
       - name: Build local proxy test runner
         run: docker build -f docker/tests/Dockerfile -t 42task-checkin-frontend-proxy-tests:verification .
       - name: Test actual Nginx with external networking disabled
@@ -55,8 +69,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish to Tencent Cloud Hong Kong
+    name: Publish Admin ${{ needs.verify.outputs.version }} to Tencent Cloud Hong Kong
     needs: verify
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
     if: github.repository == '42task/checkin-frontend' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     concurrency:
@@ -83,7 +99,7 @@ jobs:
         run: |
           docker push "$IMAGE:sha-$GITHUB_SHA"
           echo "Published \`$IMAGE:sha-$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish main and check both production APIs
+      - name: Publish the timestamp and main tags, then check both APIs
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,6 +109,10 @@ jobs:
             echo "Superseded commit. No moving tags updated." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # A second main commit in this minute keeps both SHA tags for rollback.
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION"
+          echo "Admin image \`$IMAGE:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
           docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:main"
           docker push "$IMAGE:main"
           node scripts/admin-rollout.mjs
@@ -112,11 +132,11 @@ jobs:
         run: |
           for attempt in {1..40}; do
             if curl -fsS --max-time 5 "https://c.4mr.cn/admin-version.json?run=$GITHUB_RUN_ID-$attempt" |
-               jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha' >/dev/null &&
+               jq -e --arg sha "$GITHUB_SHA" --arg version "$VERSION" '.gitCommit == $sha and .version == $version' >/dev/null &&
                curl -fsS --max-time 5 https://c.4mr.cn/healthz | grep -qx ok &&
                curl -fsS --max-time 5 https://c.4mr.cn/runtime-config.json |
                jq -e '.auth == "jwt" and .automatic == true and .apiBase == "/api/admin-api"' >/dev/null; then
-              echo "Verified c.4mr.cn at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+              echo "Verified c.4mr.cn at $VERSION ($GITHUB_SHA)." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 10

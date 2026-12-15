@@ -139,7 +139,7 @@ Y1 目录通过配置的服务地址及明确的 `page` / `pageSize=15` 参数�
 
 本工程仅运行静态 Vue 页面与 Nginx，不运行 PHP、不连接业务数据库。根 `Dockerfile` 使用 Node.js 24 在工程内部构建，再把 `/app/dist` 与 `docker/` 内三个代理资产复制到 Nginx 1.28 运行镜像。环境文件、node_modules、后台源码和凭据不进入运行镜像。
 
-主分支用 GitHub Actions 构建并发布到香港腾讯云。前端主机通过 Watchtower 拉取 `gdgeek/checkin-frontend:latest`。CI 通过 `GET /admin-version.json` 的 `gitCommit` 核对线上版本，具体条件和回退操作见[自动发布说明](../README.md#香港腾讯云自动发布)。
+主分支用 GitHub Actions 构建并发布到香港腾讯云。前端主机通过 Watchtower 拉取 `gdgeek/checkin-frontend:latest`。CI 通过 `GET /admin-version.json` 核对 `version` 和 `gitCommit`。前者是北京时间的 12 位提交时间字符串 `YYYYMMDDHHmm`，后者是完整 Git 提交号。具体条件和回退操作见[自动发布说明](../README.md#香港腾讯云自动发布)。
 
 运行时扫描 `APP_API_N_URL` 全部数字编号配置，按数字排序，允许编号缺口；编号 N 对应 b(N−1)。镜像没有内置后端默认值，必须显式配置至少一个 HTTPS origin。可选 `APP_API_N_WEIGHT` 为 1–1000000 的正整数，默认等权；每个节点的计算占比至少为 0.01%。脚本校验 URL、编号、权重和 Host，拒绝路径、查询、用户凭据及配置注入字符；生成 `split_clients "$request_id"`、实际路由 `map` 和带共享 zone 的动态 DNS upstream。每个分流桶以所选节点为主，其他节点为备用，失败节点短时隔离后被动恢复。增减节点只需更新部署变量和容器；DNS 由 Docker resolver 每 30 秒刷新。
 

@@ -17,7 +17,9 @@ COPY docker/40-configure-frontends.sh /docker-entrypoint.d/40-configure-frontend
 COPY docker/50-configure-miniprogram.sh /docker-entrypoint.d/50-configure-miniprogram.sh
 RUN chmod +x /docker-entrypoint.d/40-configure-frontends.sh /docker-entrypoint.d/50-configure-miniprogram.sh
 ARG GIT_COMMIT=local
-LABEL org.opencontainers.image.revision=$GIT_COMMIT
-RUN printf '{"gitCommit":"%s"}\n' "$GIT_COMMIT" > /usr/share/nginx/html/admin-version.json
+ARG ADMIN_VERSION=local
+LABEL org.opencontainers.image.revision=$GIT_COMMIT \
+      org.opencontainers.image.version=$ADMIN_VERSION
+RUN printf '{"version":"%s","gitCommit":"%s"}\n' "$ADMIN_VERSION" "$GIT_COMMIT" > /usr/share/nginx/html/admin-version.json
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD wget -q -T 5 -O /dev/null http://127.0.0.1/healthz || exit 1

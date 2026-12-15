@@ -53,7 +53,7 @@ docker run --rm -p 127.0.0.1:15175:80 -e APP_API_1_URL=https://backend.example.c
 
 [GitHub Actions](https://github.com/42task/checkin-frontend/actions/workflows/verify.yml) 在每次推送和 PR 上运行测试、构建 linux/amd64 镜像并验证 Nginx。仅 `42task/checkin-frontend` 的 `main` 分支推送或在该分支上运行 Run workflow 才会发布。PR 和其他分支不登录腾讯云。
 
-1. 通过验证的镜像上传到 `hkccr.ccs.tencentyun.com/gdgeek/checkin-frontend:sha-<完整提交号>`。当前主分支最新提交同时更新 `main`。使用组织已有的 `TENCENT_DOCKER_USERNAME` 和 `TENCENT_DOCKER_PASSWORD`，也可在仓库成对配置 `TCR_USERNAME` 和 `TCR_PASSWORD`。
+1. 主分支最新提交通过验证后，CI 以北京时间的 Git 提交时间生成 12 位版本号 `YYYYMMDDHHmm`，例如 `hkccr.ccs.tencentyun.com/gdgeek/checkin-frontend:202612151803`。重跑同一提交保持版本号不变。同一分钟有多次提交时，时间标签和 `main` 指向最后发布的主分支版本，精确回滚可用各自的 `sha-<完整提交号>` 标签或镜像摘要。使用组织已有的 `TENCENT_DOCKER_USERNAME` 和 `TENCENT_DOCKER_PASSWORD`，也可在仓库成对配置 `TCR_USERNAME` 和 `TCR_PASSWORD`。
 2. CI 从 `c.4mr.cn` 分别读取 b0、b1 的健康状态和匿名会话。两台都健康、启用 JWT 扫码且版本一致，版本为 [确认登录后端](https://github.com/42task/wechat/commit/a6e4da448e09d1581d107f0dd27ca4a8834e8522) 或其后续提交时，自动将同一镜像推到 `latest`。旧版与混合版本会在运行摘要中显示 Production on hold，保留现网标签。探测失败时发布任务报错。
 3. 前端主机的 `checkin` 服务应订阅上述 `latest`，并允许 Watchtower 自动拉取。CI 回查 [线上版本](https://c.4mr.cn/admin-version.json)、健康状态和运行时配置。超时会报错，请查看 Watchtower 和服务日志。镜像推送成功后若线上核验失败，`latest` 已更新，需检查实际服务状态。
 4. 首次切换先确认新版小程序已正式发布并且已有可用的微信 root 账号，再更新两个 Node 后端。这两项微信侧条件无法通过公开健康接口检查。若主分支构建早于后端切换，在后端就绪后对 `main` 运行一次 Run workflow 即可。之后每次主分支推送都会自动检查和部署。
