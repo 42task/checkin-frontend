@@ -1,14 +1,23 @@
-name: Verify standalone frontend
+name: Verify and deploy Admin
+
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+env:
+  IMAGE: hkccr.ccs.tencentyun.com/gdgeek/checkin-frontend
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -16,8 +25,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build -- --base=/
-      - name: Build production image locally
-        run: docker build -t 42task-checkin-frontend:verification .
+      - name: Build and check the production image
+        shell: bash
+        run: |
+          docker build --platform linux/amd64 --build-arg GIT_COMMIT="$GITHUB_SHA" \
+            -t "$IMAGE:sha-$GITHUB_SHA" .
+          docker run --rm --network none --entrypoint cat "$IMAGE:sha-$GITHUB_SHA" \
+            /usr/share/nginx/html/admin-version.json | jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha'
       - name: Build local proxy test runner
         run: docker build -f docker/tests/Dockerfile -t 42task-checkin-frontend-proxy-tests:verification .
       - name: Test actual Nginx with external networking disabled
@@ -29,3 +43,83 @@ jobs:
         with:
           name: checkin-frontend-dist
           path: dist
+      - name: Save the tested image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: docker save -o "$RUNNER_TEMP/admin.tar" "$IMAGE:sha-$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: admin-image
+          path: ${{ runner.temp }}/admin.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish to Tencent Cloud Hong Kong
+    needs: verify
+    if: github.repository == '42task/checkin-frontend' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: admin-hk-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-image
+          path: ${{ runner.temp }}
+      - run: docker load -i "$RUNNER_TEMP/admin.tar"
+      - uses: docker/login-action@v3
+        with:
+          registry: hkccr.ccs.tencentyun.com
+          username: ${{ secrets.TCR_USERNAME || secrets.TENCENT_DOCKER_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD || secrets.TENCENT_DOCKER_PASSWORD }}
+      - name: Publish the commit image
+        run: |
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          echo "Published \`$IMAGE:sha-$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish main and check both production APIs
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head_sha" != "$GITHUB_SHA" ]; then
+            echo "Superseded commit. No moving tags updated." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:main"
+          docker push "$IMAGE:main"
+          node scripts/admin-rollout.mjs
+      - name: Update latest for Watchtower
+        if: steps.check.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+          echo "Updated latest. Waiting for c.4mr.cn." >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the live Admin revision
+        if: steps.check.outputs.ready == 'true'
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          for attempt in {1..40}; do
+            if curl -fsS --max-time 5 "https://c.4mr.cn/admin-version.json?run=$GITHUB_RUN_ID-$attempt" |
+               jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha' >/dev/null &&
+               curl -fsS --max-time 5 https://c.4mr.cn/healthz | grep -qx ok &&
+               curl -fsS --max-time 5 https://c.4mr.cn/runtime-config.json |
+               jq -e '.auth == "jwt" and .automatic == true and .apiBase == "/api/admin-api"' >/dev/null; then
+              echo "Verified c.4mr.cn at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::latest was pushed, but the live version was not verified. Check Watchtower and the checkin service."
+          exit 1

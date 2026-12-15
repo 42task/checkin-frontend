@@ -1,6 +1,6 @@
 # 设备管理 API
 
-Vue 3 管理端部署在 `c.4mr.cn`，浏览器统一通过同源 `/api/admin-api/` 访问 Nginx，用户无需选择后端。代理参考 `gdgeek/vue3.7dgame.com` 的编号上游、`split_clients` 和 `map` 方法自动分配请求。正式上游保留 B0 `https://x.b0.01xr.com` 和 B1 `https://x.b1.01xr.com`，两端校验同一 JWT，并共享管理登录的 Redis 令牌记录。设备来自现有 v2 `device` 表，设备游戏映射到 `setup.scene_id`，游戏列表来自各后端配置的 Y1 `/v1/server/checkin?expand=verse_id,name`。同一 `proxy` 网络内设置 `SCENE_SERVER_BASE_URL=http://y1-p:8080/`，由后端自动拼接 `/v1/server`。
+Vue 3 管理端部署在 `c.4mr.cn`，浏览器统一通过同源 `/api/admin-api/` 访问 Nginx，用户无需选择后端。代理参考 `gdgeek/vue3.7dgame.com` 的编号上游、`split_clients` 和 `map` 方法自动分配请求。正式上游保留 B0 `https://x2.b0.01xr.com` 和 B1 `https://x2.b1.01xr.com`，两端校验同一 JWT，并共享管理登录的 Redis 令牌记录。设备来自现有 v2 `device` 表，设备游戏映射到 `setup.scene_id`，游戏列表来自各后端配置的 Y1 `/v1/server/checkin?expand=verse_id,name`。同一 `proxy` 网络内设置 `SCENE_SERVER_BASE_URL=http://y1-p:8080/`，由后端自动拼接 `/v1/server`。
 
 ## 登录与配置
 
@@ -91,7 +91,7 @@ JSON 请求带 `Content-Type: application/json`，生产管理接口不发送 CS
 
 删除设备前，页面展示包含设备名称和标识的确认提示，确认后才发送 DELETE。服务端事务内锁定设备行及其游戏记录；存在任何状态不是 `finish` 的记录时返回 409：`设备仍有未结束的游戏，请先结束游戏后再删除`，保持全部数据不变，保护现有结算和退款流程。允许删除时解除已完成历史的 `record.device_id` 关联，再删除设备的 `setup`、微信 `control` 和旧版 `manager` 管理关联及设备记录；保留历史游戏记录、金额、积分和其他业务数据。删除成功后设备从列表移除，操作不能撤销。现有设备注册协议不变：设备再次请求配置或重新注册时，可能按 UUID 重新建档并使用默认配置；本操作不封禁物理设备。Redis 中已有的上报信息仍保留。
 
-启用删除功能前必须执行迁移 `m261023_130000_preserve_records_on_device_deletion`，将 `record.device_id` 改为可空并将其外键删除规则改为 `SET NULL`。共库节点只迁移一次，按既有备份和迁移流程执行；迁移不删除记录，也不改动其他业务字段。历史设备已删除后的记录可读取和继续修改，`device` 关联返回 `null`；新建游戏记录仍要求有效设备。该迁移不支持自动回退，避免恢复级联删除或强制丢弃已解除设备关联的历史。旧表结构尚未迁移时，删除接口返回通用 503 且不删除任何设备或历史数据。扫码身份返回 403，未登录返回 401，不存在的设备返回 404；数据库失败回滚整个操作并返回 503，不暴露 SQL。
+启用删除功能前必须执行迁移 `m261023_130000_preserve_records_on_device_deletion`，将 `record.device_id` 改为可空并将其外键删除规则改为 `SET NULL`。共库节点只迁移一次，按既有备份和迁移流程执行；迁移不删除记录，也不改动其他业务字段。历史设备已删除后的记录可读取和继续修改，`device` 关联返回 `null`；新建游戏记录仍要求有效设备。该迁移不支持自动回退，避免恢复级联删除或强制丢弃已解除设备关联的历史。旧表结构尚未迁移时，删除接口返回通用 503 且不删除任何设备或历史数据。设备管理员无权删除设备，返回 403，未登录返回 401，不存在的设备返回 404；数据库失败回滚整个操作并返回 503，不暴露 SQL。
 
 游戏格式示例：
 
@@ -139,7 +139,7 @@ Y1 目录通过配置的服务地址及明确的 `page` / `pageSize=15` 参数�
 
 本工程仅运行静态 Vue 页面与 Nginx，不运行 PHP、不连接业务数据库。根 `Dockerfile` 使用 Node.js 24 在工程内部构建，再把 `/app/dist` 与 `docker/` 内三个代理资产复制到 Nginx 1.28 运行镜像。环境文件、node_modules、后台源码和凭据不进入运行镜像。
 
-独立 GitHub Actions 仅执行 npm 测试、静态构建、生产镜像构建与无外部网络的真实 Nginx 回归。没有复制原 game 的发布流程，不推送旧 `checkin-frontend:latest`、不更新 Yii 镜像或任何线上 Stack。生产部署/发布另行安排；现有服务的节点与证书配置不能由源码示例推断。
+主分支用 GitHub Actions 构建并发布到香港腾讯云。前端主机通过 Watchtower 拉取 `gdgeek/checkin-frontend:latest`。CI 通过 `GET /admin-version.json` 的 `gitCommit` 核对线上版本，具体条件和回退操作见[自动发布说明](../README.md#香港腾讯云自动发布)。
 
 运行时扫描 `APP_API_N_URL` 全部数字编号配置，按数字排序，允许编号缺口；编号 N 对应 b(N−1)。镜像没有内置后端默认值，必须显式配置至少一个 HTTPS origin。可选 `APP_API_N_WEIGHT` 为 1–1000000 的正整数，默认等权；每个节点的计算占比至少为 0.01%。脚本校验 URL、编号、权重和 Host，拒绝路径、查询、用户凭据及配置注入字符；生成 `split_clients "$request_id"`、实际路由 `map` 和带共享 zone 的动态 DNS upstream。每个分流桶以所选节点为主，其他节点为备用，失败节点短时隔离后被动恢复。增减节点只需更新部署变量和容器；DNS 由 Docker resolver 每 30 秒刷新。
 
