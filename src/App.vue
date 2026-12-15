@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CircleX, Gamepad2, LayoutGrid, LoaderCircle, LogOut, MapPin, Menu, Monitor, MonitorCheck, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Unplug, X } from 'lucide-vue-next'
+import { ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CircleX, Gamepad2, LayoutGrid, LoaderCircle, LogOut, MapPin, Menu, Monitor, MonitorCheck, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Unplug, Users, X } from 'lucide-vue-next'
+import UserAccess from './components/UserAccess.vue'
 import LoginView from './components/LoginView.vue'
 import GamePicker from './components/GamePicker.vue'
 import GameArtwork from './components/GameArtwork.vue'
@@ -27,7 +28,7 @@ const loading = ref(false)
 const devicesError = ref('')
 const gamesError = ref('')
 const lastSynced = ref<Date | null>(null)
-const activeView = ref<'devices' | 'games'>('devices')
+const activeView = ref<'devices' | 'games' | 'users'>('devices')
 const search = ref('')
 const status = ref<'all' | 'online' | 'offline' | 'unknown' | 'configured' | 'unconfigured'>('all')
 const gameFilter = ref<number | null>(null)
@@ -71,9 +72,10 @@ const pageDevices = computed(() => filteredDevices.value.slice((page.value - 1) 
 const filteredGames = computed(() => games.value.filter(game => `${game.name} ${game.id} ${game.category}`.toLowerCase().includes(gameSearch.value.toLowerCase())))
 const syncingTime = computed(() => lastSynced.value?.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) || '尚未同步')
 const statusLabels = { online: '在线', offline: '离线', unknown: '状态未知' }
-const currentTitle = computed(() => activeView.value === 'devices' ? '设备管理' : '游戏库')
+const currentTitle = computed(() => ({ devices: '设备管理', games: '游戏库', users: '用户身份管理' })[activeView.value])
 const deviceManager = computed(() => user.value?.role === 'device_manager' || user.value?.role === 'manager')
 const canDeleteDevices = computed(() => user.value?.role === 'admin' || user.value?.role === 'root')
+const canManageUsers = computed(() => !demo.value && (user.value?.role === 'admin' || user.value?.role === 'root'))
 const identityLabel = computed(() => deviceManager.value ? '关联设备管理' : '管理员')
 
 // Selector defaults run before a column click applies its explicit direction.
@@ -334,12 +336,16 @@ onBeforeUnmount(() => { unsubscribeAuthChanges?.(); clearTimeout(toastTimeout) }
       <a :href="baseUrl" class="brand sidebar-brand" aria-label="不加班设备管理中心"><span class="brand-symbol">不<span></span></span>不加班<span class="brand-caption">BUJIABAN</span></a>
       <div class="workspace-label"><span class="workspace-avatar">不</span><div><strong>不加班工作空间</strong><small>设备管理中心</small></div><ShieldCheck :size="16" /></div>
       <span class="nav-section-label">工作空间</span>
-      <nav aria-label="主要导航"><button :class="{ active: activeView === 'devices' }" @click="activeView = 'devices'"><LayoutGrid :size="19" /><span>设备管理</span><span class="nav-count">{{ devices.length }}</span></button><button :class="{ active: activeView === 'games' }" @click="activeView = 'games'"><Gamepad2 :size="20" /><span>游戏库</span></button></nav>
+      <nav aria-label="主要导航"><button :class="{ active: activeView === 'devices' }" @click="activeView = 'devices'"><LayoutGrid :size="19" /><span>设备管理</span><span class="nav-count">{{ devices.length }}</span></button><button :class="{ active: activeView === 'games' }" @click="activeView = 'games'"><Gamepad2 :size="20" /><span>游戏库</span></button>
+        <button v-if="canManageUsers" :class="{ active: activeView === 'users' }" @click="activeView = 'users'"><Users :size="19" /><span>用户身份管理</span></button>
+      </nav>
       <div class="sidebar-bottom"><div class="sidebar-tip"><span class="tip-icon"><Sparkles :size="17" /></span><strong>为设备找到合适的游戏</strong><p>在游戏库查看可用游戏，<br />一处完成所有设备配置。</p><button @click="activeView = 'games'">探索游戏库<ArrowRight :size="14" /></button></div><button class="help-nav" @click="helpOpen = true"><CircleHelp :size="18" />使用帮助<ChevronRight :size="15" /></button><div class="sidebar-account"><span class="account-avatar">不</span><div><strong>{{ user.username }}</strong><small>{{ identityLabel }}</small></div><button class="icon-button" aria-label="退出登录" title="退出登录" :disabled="logoutBusy || saving || deleting" @click="signOut"><LoaderCircle v-if="logoutBusy" :size="18" class="spin" /><LogOut v-else :size="18" /></button></div></div>
     </aside>
     <div class="main-shell" :inert="sidebarOpen">
       <header class="topbar"><div class="breadcrumb"><button class="icon-button mobile-menu" aria-label="打开导航" @click="sidebarOpen = !sidebarOpen"><Menu :size="21" /></button><span>工作空间</span><ChevronRight :size="13" /><strong>{{ currentTitle }}</strong></div><div class="topbar-right"><span v-if="demo" class="demo-label"><span class="status-dot amber"></span>演示模式</span><span class="topbar-divider"></span><span class="topbar-account">不</span><span class="topbar-name">{{ user.username }}</span></div></header>
       <main class="workspace">
+        <UserAccess v-if="activeView === 'users' && canManageUsers" @expired="expireSession" />
+        <template v-else>
         <div class="page-heading"><div><div class="page-eyebrow">{{ activeView === 'devices' ? 'DEVICE OVERVIEW' : 'GAME LIBRARY' }}</div><h1>{{ currentTitle }}<span class="heading-dot"></span></h1><p>{{ activeView === 'devices' ? (deviceManager ? '你关联的设备，一目了然。配置游戏、欢迎词和图片。' : '所有设备，一目了然。配置游戏、欢迎词和图片。') : (deviceManager ? '发现可用游戏，查看关联设备的游戏配置情况。' : '发现可用游戏，查看每个游戏的设备配置情况。') }}</p></div><button class="button secondary refresh-button" :disabled="loading || deleting" @click="loadData"><RefreshCw :size="16" :class="{ spin: loading }" />{{ loading ? '正在同步…' : '刷新数据' }}</button></div>
 
         <template v-if="activeView === 'devices'">
@@ -396,6 +402,7 @@ onBeforeUnmount(() => { unsubscribeAuthChanges?.(); clearTimeout(toastTimeout) }
           <div v-if="devicesError" class="inline-warning" role="alert"><CircleHelp :size="16" /><span>设备同步失败，以下配置数量可能不是最新数据。</span><button :disabled="loading" @click="loadData">重试</button></div>
           <div class="game-library"><article v-for="game in filteredGames" :key="game.id" class="library-game"><GameArtwork :id="game.id" large /><div class="library-game-content"><span class="game-category">{{ game.category || '互动游戏' }}</span><h2>{{ game.name }}</h2><p>{{ game.description || '可为设备配置此游戏场景。' }}</p><div class="library-game-footer"><span><Monitor :size="14" />{{ gameDeviceCount(game.id) }} 台设备已配置</span><button :disabled="!!devicesError || loading" :aria-label="`查看使用${game.name}的设备`" @click="showGameDevices(game.id)">查看设备<ArrowRight :size="15" /></button></div></div></article></div>
           <div v-if="!filteredGames.length && !gamesError" class="empty-state"><Gamepad2 :size="32" /><strong>{{ loading ? '正在获取游戏…' : '暂无匹配的游戏' }}</strong><p>{{ gameSearch ? '试试其他搜索关键词。' : '游戏目录为空，请稍后刷新重试。' }}</p></div>
+        </template>
         </template>
         <footer class="workspace-footer"><span>BUJIABAN <span class="footer-slash">/</span> 设备管理中心</span><span>井然有序，尽在掌握<span class="tiny-square"></span></span></footer>
       </main>

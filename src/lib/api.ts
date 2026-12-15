@@ -1,4 +1,4 @@
-import type { Device, DeviceConfigurationPatch, DeviceImagePreview, Game, ScanLoginTicket, ScanLoginTicketStatus, Session } from '../types'
+import type { AccessRole, AccessUser, UserPage, Device, DeviceConfigurationPatch, DeviceImagePreview, Game, ScanLoginTicket, ScanLoginTicketStatus, Session } from '../types'
 
 export const isDemoMode = import.meta.env.MODE === 'demo'
 interface ApiConfiguration { readonly apiBase: '/api/admin-api' | '/admin-api'; readonly automatic: boolean; readonly auth: 'jwt' | 'session' }
@@ -536,4 +536,29 @@ export async function updateDeviceConfiguration(deviceId: number, patch: DeviceC
 export async function deleteDevice(deviceId: number): Promise<void> {
   const result = await write(`/devices/${deviceId}`, 'DELETE')
   if (!isRecord(result) || result.id !== deviceId || result.deleted !== true) throw invalidResponse()
+}
+
+function isAccessUser(value: unknown): value is AccessUser {
+  return isRecord(value) && Number.isSafeInteger(value.id) && Number(value.id) > 0
+    && typeof value.nickname === 'string' && typeof value.phone === 'string'
+    && Array.isArray(value.deviceIds) && value.deviceIds.every(id => Number.isSafeInteger(id) && id > 0)
+    && new Set(value.deviceIds).size === value.deviceIds.length
+    && (value.role === 'root' || value.role === (value.deviceIds.length ? 'manager' : 'user'))
+}
+
+export async function searchUsers(search: string, role: AccessRole | 'all', page: number): Promise<UserPage> {
+  const result = await write('/users/search', 'POST', { search, role, page }, 'no-store')
+  return decode(result, (value): value is UserPage => isRecord(value)
+    && Array.isArray(value.items) && value.items.every(isAccessUser)
+    && Number.isSafeInteger(value.page) && Number(value.page) > 0
+    && Number.isSafeInteger(value.pageSize) && Number(value.pageSize) > 0
+    && Number.isSafeInteger(value.total) && Number(value.total) >= 0)
+}
+
+export async function assignUserDevices(user: AccessUser, deviceIds: number[]): Promise<AccessUser> {
+  const body = { expectedDeviceIds: user.deviceIds, deviceIds }
+  const updated = decode(await write(`/users/${user.id}/devices`, 'PUT', body, 'no-store'), isAccessUser)
+  if (updated.id !== user.id || updated.role === 'root' || updated.deviceIds.length !== deviceIds.length
+    || !updated.deviceIds.every(id => deviceIds.includes(id))) throw invalidResponse()
+  return updated
 }

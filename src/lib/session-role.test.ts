@@ -40,6 +40,7 @@ describe('device management permission presentation', () => {
 
   it.each(['device_manager', 'manager'])('shows assigned devices for %s', async role => {
     const html = await renderWorkspace(role)
+    expect(html).not.toContain('用户身份管理')
     expect(html).toContain('<small>关联设备管理</small>')
     expect(html).toContain('你关联的设备')
     expect(html).toContain('还没有关联设备')
@@ -50,6 +51,7 @@ describe('device management permission presentation', () => {
 
   it.each([undefined, 'admin', 'root'])('preserves administrator presentation for the %s Session', async role => {
     const html = await renderWorkspace(role)
+    expect(html.includes('用户身份管理')).toBe(role === 'admin' || role === 'root')
     expect(html).toContain('<small>管理员</small>')
     expect(html).toContain('当前工作空间全部设备')
     expect(html).not.toContain('还没有关联设备')

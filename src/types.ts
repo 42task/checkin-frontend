@@ -82,3 +82,18 @@ export interface DeviceSummary {
   offline: number
   unknown: number
 }
+
+export type AccessRole = 'user' | 'manager' | 'root'
+export interface AccessUser {
+  id: number
+  nickname: string
+  phone: string
+  role: AccessRole
+  deviceIds: number[]
+}
+export interface UserPage {
+  items: AccessUser[]
+  total: number
+  page: number
+  pageSize: number
+}
