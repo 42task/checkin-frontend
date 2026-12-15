@@ -53,7 +53,7 @@ onMounted(() => void load())
       <div>
         <div class="page-eyebrow">USER ACCESS</div>
         <h1 id="users-heading">用户身份管理<span class="heading-dot"></span></h1>
-        <p>为微信用户分配设备。设备管理员只能查看和配置已分配的设备。</p>
+        <p>只能为已绑定手机号的用户调整设备授权。请用户在小程序「我的」中绑定手机号后刷新名单。</p>
       </div>
       <button class="button secondary" type="button" :disabled="busy" @click="load(data.page)"><RefreshCw :size="15" />刷新名单</button>
     </div>
@@ -85,6 +85,7 @@ onMounted(() => void load())
               <td>{{ user.role === 'root' ? '全部设备' : user.deviceIds.length + ' 台设备' }}</td>
               <td>
                 <span v-if="user.role === 'root'" class="locked"><LockKeyhole :size="13" />身份受保护</span>
+                <span v-else-if="!user.phone.trim()" class="locked"><LockKeyhole :size="13" />待绑定手机号</span>
                 <button v-else type="button" class="button secondary" @click="editing = user">{{ user.deviceIds.length ? '调整授权' : '分配设备' }}</button>
               </td>
             </tr>

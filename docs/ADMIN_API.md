@@ -164,7 +164,7 @@ PYTHONDONTWRITEBYTECODE=1 NGINX_TEST_BINARY=/path/to/nginx python3 -m unittest d
 
 ### 用户身份管理
 
-仅平台管理员（微信 root，会话角色 admin）可以访问。设备管理员和匿名请求分别返回 403 和 401。小程序与网页共用 control 中的设备关联，绑定第一台设备会成为 manager，移除最后一台后恢复为 user。平台管理员身份受保护。
+仅平台管理员（微信 root，会话角色 admin）可以访问。设备管理员和匿名请求分别返回 403 和 401。小程序与网页共用 control 中的设备关联，绑定第一台设备会成为 manager，移除最后一台后恢复为 user。平台管理员身份受保护。未绑定手机号的账号仅可查看，分配、调整或清空设备授权均须先在小程序「我的」中绑定手机号。保存时服务端再次检查绑定状态，未绑定时返回 409 并保留原授权。
 
 - POST `/admin-api/users/search`。请求体为 `{"search":"体验馆","role":"all","page":1}`，可按昵称、手机号或用户 ID 查询，可选身份为 all、root、manager 或 user。每页 20 条，返回 items、page、pageSize 和 total。用户记录只包含 id、nickname、脱敏的 phone、role 和 deviceIds。
 - PUT `/admin-api/users/{id}/devices`。提交 `{"expectedDeviceIds":[1],"deviceIds":[1,2]}`，两项分别为原授权和新授权的完整设备 ID 集合。明确提交空数组可以清空授权。返回更新后的用户记录。授权已变化或设备不存在时返回 409，需刷新名单后重新核对。页面不会自动重放写请求。

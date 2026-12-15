@@ -556,6 +556,7 @@ export async function searchUsers(search: string, role: AccessRole | 'all', page
 }
 
 export async function assignUserDevices(user: AccessUser, deviceIds: number[]): Promise<AccessUser> {
+  if (!user.phone.trim()) throw new ApiError('该用户尚未绑定手机号，请绑定后刷新名单。', 409)
   const body = { expectedDeviceIds: user.deviceIds, deviceIds }
   const updated = decode(await write(`/users/${user.id}/devices`, 'PUT', body, 'no-store'), isAccessUser)
   if (updated.id !== user.id || updated.role === 'root' || updated.deviceIds.length !== deviceIds.length

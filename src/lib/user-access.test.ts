@@ -24,6 +24,13 @@ describe('device-scoped user access', () => {
     }))
   })
 
+  it.each(['', '   '])('does not submit grants or revocations for an unbound phone %j', async phone => {
+    const { assignUserDevices } = await import('./api')
+    await expect(assignUserDevices({ ...user, phone, role: 'user', deviceIds: [] }, [1])).rejects.toMatchObject({ status: 409 })
+    await expect(assignUserDevices({ ...user, phone }, [])).rejects.toMatchObject({ status: 409 })
+    expect(fetchMock).toHaveBeenCalledTimes(1) // runtime-config only
+  })
+
   it('sends the previous device scope and allows explicit revocation', async () => {
     const { assignUserDevices } = await import('./api')
     fetchMock.mockResolvedValueOnce(response({ ...user, role: 'user', deviceIds: [] }))
